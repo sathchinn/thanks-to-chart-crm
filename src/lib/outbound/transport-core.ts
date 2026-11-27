@@ -52,7 +52,7 @@ export type OutboundMessage =
 
 /** Names ONE logical send. Must be identical when that send is retried. */
 export interface IdempotencyRef {
-  scope: 'flow_run' | 'automation_exec' | 'ai_reply' | 'manual' | 'broadcast_recipient' | 'reaction'
+  scope: 'flow_run' | 'automation_exec' | 'ai_reply' | 'manual' | 'broadcast_recipient' | 'reaction' | 'ttc_event'
   scopeId: string
   step: string
   /** Reject reuse of this key with different content. */

@@ -1,0 +1,20 @@
+import { NextResponse } from 'next/server'
+import { ttcRoute, errorJson } from '@/lib/ttc/route'
+import { jsonBody, str, uuid } from '@/lib/ttc/validate'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
+
+type P = { id: string }
+export const GET = ttcRoute<P>('viewer', async (_r, ctx, { id }) => {
+  const { data, error } = await ctx.supabase.from('ttc_person_note').select('*').eq('account_id', ctx.accountId).eq('person_id', uuid(id, 'id')).order('created_at', { ascending: false }).limit(100)
+  if (error) throw new Error('database_error')
+  return NextResponse.json({ data })
+})
+export const POST = ttcRoute<P>('agent', async (req, ctx, { id }) => {
+  const body = str((await jsonBody(req)).body, 'body', 5000)
+  const db = supabaseAdmin()
+  const { data: p } = await db.from('ttc_person').select('id').eq('id', uuid(id, 'id')).eq('account_id', ctx.accountId).maybeSingle()
+  if (!p) return errorJson('not_found', 'Person not found', 404)
+  const { data, error } = await db.from('ttc_person_note').insert({ account_id: ctx.accountId, person_id: id, author_id: ctx.userId, body }).select('id').single()
+  if (error) throw new Error('database_error')
+  return NextResponse.json({ data }, { status: 201 })
+})
