@@ -20,7 +20,6 @@ function Inner({ children }: { children: ReactNode }) {
   const { data: s } = useTtc<{ timezone?: string }>(user ? "/settings" : null);
   const tz = s?.timezone ?? "Asia/Kolkata";
   useEffect(() => { if (!loading && !user) router.push("/login"); }, [loading, user, router]);
-  useEffect(() => setOpen(false), [path]);
   if (loading || !user) return <div className="ttc grid h-screen place-items-center text-sm">Loading…</div>;
   const here = NAV.find(([h]) => path.startsWith(h))?.[1] ?? "";
   return (
@@ -33,7 +32,7 @@ function Inner({ children }: { children: ReactNode }) {
             const on = path.startsWith(href);
             return (
               <li key={href}>
-                <Link href={href} aria-current={on ? "page" : undefined}
+                <Link href={href} onClick={() => setOpen(false)} aria-current={on ? "page" : undefined}
                   className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium ${on ? "bg-[var(--t-soft)] text-[var(--t-primary)]" : "text-[var(--t-muted)] hover:bg-[var(--t-field)]"}`}>
                   <span className="text-[10px] opacity-70">{String(i + 1).padStart(2, "0")}</span>{label}
                 </Link>

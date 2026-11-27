@@ -29,10 +29,10 @@ function NotTracked({ label, why }: { label: string; why: string }) {
 
 export default function Dashboard() {
   const [range, setRange] = useState<keyof typeof RANGES>("7d");
+  const [now] = useState(() => Date.now());
   const { from, to } = useMemo(() => {
-    const now = Date.now();
     return { from: new Date(now - (RANGES[range][1] - 1) * 864e5).toISOString().slice(0, 10) + "T00:00:00.000Z", to: new Date(now + 864e5).toISOString() };
-  }, [range]);
+  }, [range, now]);
   const people = useTtc("/people?limit=1");
   const tasks = useTtc<Item[]>("/action-queue?status=open&limit=5");
   const pend = useTtc("/trials?status=pending&limit=1");

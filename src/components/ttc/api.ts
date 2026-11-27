@@ -20,21 +20,21 @@ export async function ttcFetch<T = unknown>(path: string, init?: { method?: stri
 
 /** GET hook with loading/error/reload. `path === null` skips fetching. */
 export function useTtc<T>(path: string | null) {
-  const [state, setState] = useState<{ data?: T; page?: Page; error?: ApiError; loading: boolean }>({ loading: !!path });
-  const seq = useRef(0);
-  const load = useCallback(async () => {
+  const [state, setState] = useState<{ key?: string | null; data?: T; page?: Page; error?: ApiError }>({});
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
     if (!path) return;
-    const n = ++seq.current;
-    setState((s) => ({ ...s, loading: true, error: undefined }));
-    try {
-      const r = await ttcFetch<T>(path);
-      if (n === seq.current) setState({ data: r.data, page: r.page, loading: false });
-    } catch (e) {
-      if (n === seq.current) setState({ error: e as ApiError, loading: false });
-    }
-  }, [path]);
-  useEffect(() => { void load(); }, [load]);
-  return { ...state, reload: load };
+    let live = true;
+    ttcFetch<T>(path)
+      .then((r) => live && setState({ key: path, data: r.data, page: r.page }))
+      .catch((e) => live && setState({ key: path, error: e as ApiError }));
+    return () => { live = false; };
+  }, [path, tick]);
+  const fresh = state.key === path;
+  return {
+    data: fresh ? state.data : undefined, page: fresh ? state.page : undefined, error: fresh ? state.error : undefined,
+    loading: !!path && !fresh, reload: useCallback(async () => setTick((n) => n + 1), []),
+  };
 }
 
 /** Mutation helper with duplicate-submit protection and message feedback. */

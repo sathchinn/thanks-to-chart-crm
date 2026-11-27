@@ -75,7 +75,8 @@ export default function Bookings() {
   const { accountRole } = useAuth(); const canWrite = accountRole === "owner" || accountRole === "admin" || accountRole === "agent";
   const tz = useTz(); const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
   const [range, setRange] = useState(14);
-  const { from, to } = useMemo(() => ({ from: new Date(Date.now() - 864e5).toISOString(), to: new Date(Date.now() + range * 864e5).toISOString() }), [range]);
+  const [now] = useState(() => Date.now());
+  const { from, to } = useMemo(() => ({ from: new Date(now - 864e5).toISOString(), to: new Date(now + range * 864e5).toISOString() }), [range, now]);
   const list = useTtc<Booking[]>(`/bookings?limit=25&offset=${offset}&from=${from}&to=${to}${status ? `&status=${status}` : ""}`);
   const types = useTtc<Types>("/bookings/types");
   const grouped = useMemo(() => { const m = new Map<string, Booking[]>(); (list.data ?? []).forEach((b) => { const k = day(new Date(b.starts_at), tz); m.set(k, [...(m.get(k) ?? []), b]); }); return [...m]; }, [list.data, tz]);

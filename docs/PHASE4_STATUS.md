@@ -10,13 +10,22 @@ Payments 7:1836 · Payment detail 7:1883 · Settings Workspace 7:2024 · WhatsAp
 Not built (no Phase 3 backend / out of listed scope): Campaigns, Action Queue UI, Ads & Sales, Commerce products/orders/invoices.
 
 ## Milestones
-- [x] M1 shell + nav (role shown, mobile drawer)
-- [x] M2 Dashboard, People (search, pagination, profile drawer, notes, timeline, duplicates, admin merge)
-- [x] M3 Trials (filter, decisions, expiry/reminder, history), Bookings (calendar+list, availability, confirm/cancel/reschedule, tz)
-- [ ] M4 Payments, Inbox
-- [ ] M5 Flow Builder, Automation Builder
-- [ ] M6 Settings, responsive polish
-- [ ] M7-8 verification, build, push
+- [x] M1 shell + nav · [x] M2 Dashboard, People · [x] M3 Trials, Bookings
+- [x] M4 Payments (list/detail/refunds/audit/reconciliation, read-only, test mode), Inbox (embeds existing Phase 2A inbox)
+- [x] M5 Flow Builder (/ttc/flow-builder -> existing flows module), Automation Builder (/ttc/automation-builder -> existing automations module)
+- [x] M6 Settings (business, booking, payments, + existing Team/WhatsApp/Templates components); role gating via useAuth; mobile nav drawer
+- [x] M7-8 tsc, eslint (new code), next build pass; node tests 52/52
 
-## Known gaps
-- Dashboard: unread chats, failed messages, expiring trials, new-today, access-removed have no TTC API → shown "Not tracked yet".
+## Known gaps / next tasks
+1. **Figma fidelity for Inbox, Flow Builder, Automation Builder, Team/WhatsApp/Templates**: these embed the existing legacy components (functional, central transport preserved) but use the legacy theme, not the Figma look (frames 7:426, 7:614, 7:2071). NEXT: restyle, or rebuild the Visual Builder canvas to match 7:614.
+2. Embedded modules link to legacy routes (/flows/[id], /automations/new) which leave the TTC shell.
+3. Dashboard: unread chats, failed messages, expiring trials, new-today, access-removed, paid subscribers have no TTC API -> "Not tracked yet".
+4. Trials: no create/extend endpoint in Phase 3 (shown as unavailable). Access grant confirmation (/api/ttc/access) has no UI.
+5. Action Queue, Campaigns, Ads & Sales, Commerce frames: not built (outside the nine requested modules / no backend).
+6. Sidebar order follows the requested module list, not Figma's 10-item nav.
+7. Not browser-tested against a live DEV session; verified by tsc/eslint/build only. Response fields for timeline/events were taken from SQL definitions.
+
+## Checks
+- tsc: clean for Phase 4 files. eslint: clean for Phase 4 files. next build: pass.
+- vitest: 5 files / 61 tests fail in WhatsApp send/webhook, meta-send, send-message, invitation migration — none touched by Phase 4 (pre-existing, not baseline-diffed).
+- node:test: 52/52.
