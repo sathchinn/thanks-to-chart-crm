@@ -1,5 +1,41 @@
 # TTC CRM 2.0 — Implementation Status
 
+## Phase 3 (business modules) — branch `feature/phase-3-ttc-business-modules`
+Architecture: `docs/ttc-phase3-architecture.md`. Migration: `062_ttc_business_modules.sql` (+ `.down.sql`). **Not applied anywhere.**
+
+| Module | Database + rules | Backend/API | UI | Verified |
+|---|---|---|---|---|
+| A. People / identity / merge / audit | Implemented | Implemented | **None** | SQL parse only |
+| B. Trial lifecycle (7 statuses, history, expiry, reminders, review queue) | Implemented (reconciles 061 `ttc_request_trial`, same result codes) | Implemented | **None** | SQL parse only |
+| C. Bookings (types, hours, tz, buffers, no-overlap constraint, reschedule, audit) | Implemented | Implemented (+ `/api/v1/bookings`) | **None** | SQL parse only |
+| D. Payments (Razorpay/Stripe adapters, signature verify, idempotent events, refunds, reconcile) | Implemented, live mode blocked by CHECK | Implemented; webhook route | **None** | Signature/normalise/redact/live-key-refusal unit-tested; SQL parse only |
+| E. Access lifecycle (grant/revoke/extend/suspend, manual confirm, retry/fail) | Implemented | Implemented | **None** | SQL parse only |
+| F. Timeline + action queue | Implemented | Implemented | **None** | SQL parse only |
+| WhatsApp business events | Outbox in same txn as state change | Dispatcher via central transport; unit-tested policy mapping | n/a | Node tests (fake deps) |
+
+### Checks actually run
+- `npm run test:node`: **52 passed / 0 failed** (41 earlier + 11 new in `src/lib/ttc/business.nodetest.ts`; boundary test still proves no direct Meta calls).
+- `libpg_query` (pglast) parsed `062*.sql` and all 33 PL/pgSQL function bodies: **syntax OK**.
+- **NOT RUN:** the migration on a real Postgres (no DB available) — constraints, `EXCLUDE` overlap, RLS, concurrency and every SQL function are **untested at runtime**; `npm ci`, `tsc`, ESLint, Vitest, `next build` (no node_modules). Treat all of this as unproven until run on a DEV Supabase project.
+
+### Not implemented / known gaps
+- **No UI pages** for any module (API only); no Flow Builder `ttc_action` UI; no new `ttc_action` flow actions (booking availability, payment link, etc.).
+- TradingView access is **manual by design** (operator confirms in CRM); no API assumed.
+- Payments: link creation is gated + test-mode only and untested against provider sandboxes; no server-side payment fetch/verification call (verification = signed webhooks only); refunds are *tracked from provider events*, not initiated from the CRM; Razorpay/Stripe field mappings are from memory of their docs — verify against sandbox payloads. Stripe `success_url` placeholders must be configured.
+- WordPress: existing handler contract not supplied; `/api/v1/bookings` is a new additive endpoint, not a drop-in. Booking reminders/confirmations need `ttc_notification_config` rows (disabled by default) and an approved template for sends outside the 24h window.
+- Team notifications = action-queue items (no push/email channel). No unmerge. Booking is single-resource per account by default (`resource` column allows more). Business hours replace is delete+insert (not one transaction).
+- Rate limiting is per-instance in-memory (existing helper). Cron `/api/ttc/worker` must be scheduled (same `AUTOMATION_CRON_SECRET`).
+- Phase 2 items still open (resumable inbound stages, flow versioning, etc.) are unchanged.
+
+### Apply to DEV only
+1. Apply `001…061`, then `062_ttc_business_modules.sql` to the DEV Supabase project (rollback: `062…down.sql`, data-destructive).
+2. Add test keys from `.env.example` (optional); payments remain off until `ttc_settings.payments_enabled`.
+3. Schedule `GET /api/ttc/worker` with header `x-cron-secret` (every minute).
+4. Seed `ttc_booking_type`, `ttc_business_hours` via `PUT /api/ttc/bookings/types`; set `ttc_notification_config` rows to enable WhatsApp notices.
+5. Run `npm ci && npm run typecheck && npm run lint && npm run test:node && npm test && npm run build` and fix what surfaces.
+
+---
+
 ## Phase 2 progress (section 3: central outbound sending)
 
 | Phase 2 section | State |
