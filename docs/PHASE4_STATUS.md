@@ -12,7 +12,7 @@ Not built (no Phase 3 backend / out of listed scope): Campaigns, Action Queue UI
 ## Milestones
 - [x] M1 shell + nav (role shown, mobile drawer)
 - [x] M2 Dashboard, People (search, pagination, profile drawer, notes, timeline, duplicates, admin merge)
-- [ ] M3 Trials, Bookings
+- [x] M3 Trials (filter, decisions, expiry/reminder, history), Bookings (calendar+list, availability, confirm/cancel/reschedule, tz)
 - [ ] M4 Payments, Inbox
 - [ ] M5 Flow Builder, Automation Builder
 - [ ] M6 Settings, responsive polish

@@ -51,3 +51,9 @@ export function useAction() {
   }, []);
   return { busy, msg, run, clear: () => setMsg(null) };
 }
+
+/** Account timezone from TTC settings (falls back to Asia/Kolkata, the Phase 3 default). */
+export function useTz() {
+  const { data } = useTtc<{ timezone?: string } | null>("/settings");
+  return data?.timezone ?? "Asia/Kolkata";
+}

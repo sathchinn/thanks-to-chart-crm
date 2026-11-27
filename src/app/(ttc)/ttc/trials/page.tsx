@@ -1,0 +1,88 @@
+"use client";
+import { useState } from "react";
+import { ttcFetch, useAction, useTtc } from "@/components/ttc/api";
+import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, Toast, Unavailable, fmtDate } from "@/components/ttc/ui";
+import { useAuth } from "@/hooks/use-auth";
+
+type Trial = { id: string; person_id: string; username_norm: string | null; access_status: string; requested_at: string; granted_at: string | null; end_date: string | null };
+type Detail = { trial: Trial; history: { id: string; created_at: string; [k: string]: unknown }[] };
+const STATUSES = ["", "pending", "under_review", "approved", "active", "expired", "rejected", "revoked"];
+// Mirrors the server transition endpoint (POST /api/ttc/trials/:id { to }); the server is the authority.
+const ACTIONS: { to: string; label: string; from: string[]; danger?: boolean }[] = [
+  { to: "under_review", label: "Mark under review", from: ["pending", "reserved"] },
+  { to: "approved", label: "Approve", from: ["pending", "reserved", "under_review"] },
+  { to: "rejected", label: "Reject", from: ["pending", "reserved", "under_review"], danger: true },
+  { to: "revoked", label: "Revoke access", from: ["approved", "active"], danger: true },
+];
+const daysLeft = (d: string | null) => (d ? Math.ceil((new Date(d + "T23:59:59").getTime() - Date.now()) / 864e5) : null);
+
+function Expiry({ t, reminder }: { t: Trial; reminder: number }) {
+  if (!t.end_date) return <span className="text-[var(--t-muted)]">—</span>;
+  const n = daysLeft(t.end_date)!;
+  const live = t.access_status === "active";
+  return <span>{t.end_date}{live && (n < 0 ? <span className="ml-2 text-[var(--t-bad)]">overdue</span> : <span className={`ml-2 ${n <= reminder ? "text-[var(--t-warn)]" : "text-[var(--t-muted)]"}`}>{n}d left{n <= reminder ? " · reminder window" : ""}</span>)}</span>;
+}
+
+function Detail({ id, onChanged, admin }: { id: string; onChanged: () => void; admin: boolean }) {
+  const q = useTtc<Detail>(`/trials/${id}`);
+  const a = useAction();
+  const [note, setNote] = useState(""); const [pending, setPending] = useState<string | null>(null);
+  if (q.loading) return <Skeleton />;
+  if (q.error) return <ErrorBox error={q.error} onRetry={q.reload} />;
+  const t = q.data!.trial;
+  const go = async (to: string) => {
+    if (await a.run(() => ttcFetch(`/trials/${id}`, { method: "POST", body: { to, note: note || undefined } }), "Trial updated")) { setPending(null); setNote(""); q.reload(); onChanged(); }
+  };
+  const avail = ACTIONS.filter((x) => x.from.includes(t.access_status));
+  return (
+    <div className="space-y-4 text-sm">
+      <p><b>{t.username_norm ?? "—"}</b> <Badge status={t.access_status} /></p>
+      <p className="text-xs text-[var(--t-muted)]">Requested {fmtDate(t.requested_at)} · Granted {fmtDate(t.granted_at)} · Ends {t.end_date ?? "—"}</p>
+      {t.access_status === "approved" && <p className="rounded-lg bg-amber-50 p-3 text-xs">Access is pending manual TradingView grant. The trial becomes active only after an operator confirms access (Phase 3 access flow) — no automatic TradingView change is made.</p>}
+      {admin ? (
+        <Card title="Decision">
+          <input className="ttc-input mb-3" placeholder="Note (optional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            {avail.length ? avail.map((x) => <button key={x.to} className={`ttc-btn ${x.danger ? "danger" : "primary"}`} disabled={a.busy} onClick={() => (x.danger ? setPending(x.to) : go(x.to))}>{x.label}</button>) : <span className="text-xs text-[var(--t-muted)]">No decisions available in this status.</span>}
+          </div>
+          {pending && <div role="alertdialog" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs">Confirm “{pending}”?<button className="ttc-btn sm danger ml-2" disabled={a.busy} onClick={() => go(pending)}>Confirm</button><button className="ttc-btn sm ml-2" onClick={() => setPending(null)}>Cancel</button></div>}
+          <div className="mt-2"><Toast msg={a.msg} /></div>
+          <div className="mt-3"><Unavailable what="Trial extension" why="No extension endpoint exists in Phase 3." /></div>
+        </Card>
+      ) : <Unavailable what="Decisions" why="Admin role required." />}
+      <Card title="History">
+        {q.data!.history?.length ? <ul className="space-y-1 text-xs">{q.data!.history.map((h) => <li key={h.id}>{fmtDate(h.created_at)} — {String(h.event ?? "")}{(h.detail as {note?: string} | null)?.note ? ` · ${(h.detail as {note?: string}).note}` : ""}</li>)}</ul> : <Empty title="No history" />}
+      </Card>
+    </div>
+  );
+}
+
+export default function Trials() {
+  const { accountRole } = useAuth();
+  const admin = accountRole === "admin" || accountRole === "owner";
+  const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
+  const list = useTtc<Trial[]>(`/trials?limit=25&offset=${offset}${status ? `&status=${status}` : ""}`);
+  const settings = useTtc<{ trial_reminder_days?: number } | null>("/settings");
+  const reminder = settings.data?.trial_reminder_days ?? 2;
+  return (
+    <>
+      <PageHead title="Trials">
+        <select aria-label="Filter by status" className="ttc-input !w-44" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
+          {STATUSES.map((s) => <option key={s} value={s}>{s ? s.replace("_", " ") : "All statuses"}</option>)}
+        </select>
+      </PageHead>
+      {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No trials" hint="Trial requests arrive from your intake channel; duplicate and eligibility checks run server-side." /> : (
+        <>
+          <Table head={["TradingView username", "Status", "Requested", "Ends"]}>
+            {list.data.map((t) => (
+              <tr key={t.id} className="cursor-pointer hover:bg-[var(--t-field)]" onClick={() => setSel(t.id)}>
+                <td className="ttc-td font-medium"><button className="underline-offset-2 hover:underline" onClick={() => setSel(t.id)}>{t.username_norm ?? "—"}</button></td>
+                <td className="ttc-td"><Badge status={t.access_status} /></td><td className="ttc-td">{fmtDate(t.requested_at)}</td><td className="ttc-td"><Expiry t={t} reminder={reminder} /></td>
+              </tr>))}
+          </Table>
+          <Pager page={list.page} onChange={setOffset} />
+        </>)}
+      <Drawer open={!!sel} onClose={() => setSel(null)} title="Trial">{sel && <Detail id={sel} admin={admin} onChanged={list.reload} />}</Drawer>
+    </>
+  );
+}
