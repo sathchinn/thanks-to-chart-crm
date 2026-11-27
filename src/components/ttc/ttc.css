@@ -1,0 +1,16 @@
+/* Figma tokens (file E1GWMp08…, frame 7:379/7:614). Scoped to .ttc so the legacy theme is untouched. */
+.ttc{--t-bg:#f6f7fb;--t-card:#fff;--t-ink:#1e2a52;--t-muted:#6b7599;--t-line:#e6e8f2;--t-field:#f3f4f9;
+--t-primary:#3a36e8;--t-soft:#ecebff;--t-good:#0f9d7a;--t-warn:#c77d0a;--t-bad:#d6455d;--t-panel:#eceffa;
+background:var(--t-bg);color:var(--t-ink);font-family:var(--font-sans),Inter,system-ui,sans-serif}
+.ttc-card{background:var(--t-card);border:1px solid var(--t-line);border-radius:16px;box-shadow:0 1px 2px rgba(30,42,82,.04)}
+.ttc-btn{display:inline-flex;align-items:center;gap:6px;height:39px;padding:0 16px;border-radius:10px;font-size:13px;font-weight:600;background:#fff;color:var(--t-ink);border:1px solid var(--t-line);cursor:pointer;transition:background .15s}
+.ttc-btn:hover:not(:disabled){background:var(--t-field)}
+.ttc-btn:disabled{opacity:.5;cursor:not-allowed}
+.ttc-btn.primary{background:var(--t-primary);border-color:var(--t-primary);color:#fff}
+.ttc-btn.primary:hover:not(:disabled){background:#2f2bd0}
+.ttc-btn.danger{color:var(--t-bad)}
+.ttc-btn.sm{height:30px;padding:0 10px;font-size:12px}
+.ttc-input{height:41px;width:100%;border-radius:10px;background:var(--t-field);border:1px solid transparent;padding:0 12px;font-size:13px;color:var(--t-ink)}
+.ttc-input:focus{outline:2px solid var(--t-primary);background:#fff}
+.ttc-th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--t-muted);font-weight:600;text-align:left;padding:10px 14px}
+.ttc-td{padding:12px 14px;font-size:13px;border-top:1px solid var(--t-line)}
