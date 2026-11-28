@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useTtc } from "@/components/ttc/api";
+import { PipelineBoard } from "@/components/ttc/pipeline-board";
 import { Badge, Card, Empty, ErrorBox, PageHead, fmtDate } from "@/components/ttc/ui";
 
 type Item = { id: string; title: string; type: string; status: string; priority: string; due_at: string | null; created_at: string };
@@ -30,7 +31,9 @@ function istStart(nowMs: number, daysBack: number) {
 export default function Dashboard() {
   const [range, setRange] = useState<keyof typeof RANGES>("7d");
   const [now] = useState(() => Date.now());
-  const { from, to } = useMemo(() => ({ from: istStart(now, RANGES[range][1] - 1), to: new Date(now + 864e5).toISOString() }), [range, now]);
+  // The range ends at the end of today (IST) so "Today" really is today, not today + tomorrow.
+  const { from, to } = useMemo(() => ({ from: istStart(now, RANGES[range][1] - 1), to: istStart(now, -1) }), [range, now]);
+  const qs = `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
   const m = useTtc<Metrics>(`/metrics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const tasks = useTtc<Item[]>("/action-queue?status=open&limit=5");
   const d = m.data, l = m.loading, rl = RANGES[range][0];
@@ -49,12 +52,12 @@ export default function Dashboard() {
       {m.error && <ErrorBox error={m.error} onRetry={m.reload} />}
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi loading={l} v={d?.people} label="People" note="Active people" href="/ttc/people" />
-        <Kpi loading={l} v={d?.newInRange} label="New" note={rl} href="/ttc/people" />
+        <Kpi loading={l} v={d?.newInRange} label="New" note={rl} href={`/ttc/people${qs}`} />
         <Kpi loading={l} v={d?.activeTrials} label="Active Trials" note="Access confirmed" href="/ttc/trials?status=active" />
         <Kpi loading={l} v={d?.pendingTrials} label="Pending Trials" note="Awaiting review" href="/ttc/trials?status=pending" />
         <Kpi loading={l} v={d?.expiringTrials} label="Expiring Trials" note="Within 3 days" href="/ttc/trials?status=active&expiring=3" />
-        <Kpi loading={l} v={d?.bookings} label="Bookings" note={rl} href="/ttc/bookings" />
-        <Kpi loading={l} v={d?.paidPayments} label="Payments" note={`Paid · ${rl} · test mode`} href="/ttc/payments?status=paid" />
+        <Kpi loading={l} v={d?.bookings} label="Bookings" note={rl} href={`/ttc/bookings${qs}`} />
+        <Kpi loading={l} v={d?.paidPayments} label="Payments" note={`Paid · ${rl} · test mode`} href={`/ttc/payments?status=paid&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`} />
         <Kpi loading={l} v={d?.paidSubscribers} label="Paid Subscribers" note="People with a paid payment" href="/ttc/payments?status=paid" />
         <Kpi loading={l} v={d?.unreadChats} label="Unread Chats" note="Conversations awaiting reply" href="/ttc/inbox" />
         <Kpi loading={l} v={d?.failedMessages} label="Failed Messages" note={rl} href="/ttc/inbox" />
@@ -62,6 +65,7 @@ export default function Dashboard() {
         <Kpi loading={l} v={d?.duplicates} label="Duplicate Reviews" note="Open" href="/ttc/people" />
         <Kpi loading={l} v={d?.openTasks} label="Pending Tasks" note="Open action items" href="/ttc/action-queue" />
       </div>
+      <div className="mb-5"><PipelineBoard embedded /></div>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <Card title="Pending actions">
           {tasks.error ? <ErrorBox error={tasks.error} onRetry={tasks.reload} /> : tasks.loading ? <p className="text-sm">Loading…</p> :

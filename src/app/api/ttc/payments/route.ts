@@ -4,7 +4,7 @@ import { filterExpr } from '@/lib/ttc/filters-db'
 import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute, resultJson, errorJson } from '@/lib/ttc/route'
 import { rpc } from '@/lib/ttc/rpc'
-import { int, jsonBody, oneOf, optStr, optUuid, pageParams, str } from '@/lib/ttc/validate'
+import { int, isoDate, jsonBody, oneOf, optStr, optUuid, pageParams, str } from '@/lib/ttc/validate'
 import { createPaymentLink, PaymentsDisabledError } from '@/lib/ttc/payments/providers'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 
@@ -25,6 +25,9 @@ export const GET = ttcRoute('admin', async (req, ctx) => {
     .eq('account_id', ctx.accountId).order('created_at', { ascending: false }).range(offset, offset + limit - 1)
   if (sp.has('status')) q = q.eq('status', oneOf(sp.get('status'), 'status', STATUSES))
   if (sp.has('person_id')) q = q.eq('person_id', optUuid(sp.get('person_id'), 'person_id') as string)
+  const dateCol = sp.get('status') === 'paid' ? 'paid_at' : 'created_at' // a paid KPI is about when it was paid
+  if (sp.has('from')) q = q.gte(dateCol, isoDate(sp.get('from'), 'from'))
+  if (sp.has('to')) q = q.lt(dateCol, isoDate(sp.get('to'), 'to'))
   { const fx = await filterExpr(sp, FIELDS, ctx.supabase, ctx.accountId); if (fx) q = q.or(fx) }
   const { data, count, error } = await q
   if (error) throw new Error('database_error')

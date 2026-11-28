@@ -1,8 +1,8 @@
 "use client";
 import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useState } from "react";
-import { useTtc } from "@/components/ttc/api";
-import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, fmtDate, fmtMoney } from "@/components/ttc/ui";
+import { urlRange, useTtc } from "@/components/ttc/api";
+import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, RangeBanner, Skeleton, Table, fmtDate, fmtMoney } from "@/components/ttc/ui";
 
 type Pay = { id: string; provider: string; mode: string; amount_minor: number; tax_minor: number; currency: string; refunded_minor: number; status: string; provider_payment_id: string | null; paid_at: string | null; created_at: string };
 type Detail = { payment: Pay; history: { id: string; created_at: string; [k: string]: unknown }[]; refunds: { id: string; amount_minor?: number; status?: string; created_at: string }[] };
@@ -34,9 +34,9 @@ const FILTER_FIELDS: FieldDef[] = [
   { key: "created_at", label: "Created on", type: "date" },
 ];
 export default function Payments() {
-  const [fq, setFq] = useState("");
+  const [fq, setFq] = useState(""); const [rng, setRng] = useState(urlRange);
   const [status, setStatus] = useState(() => { const s = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("status") ?? ""; return STATUSES.includes(s) ? s : ""; }); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
-  const list = useTtc<Pay[]>(`/payments?limit=25&offset=${offset}${status ? `&status=${status}` : ""}${fq}`);
+  const list = useTtc<Pay[]>(`/payments?limit=25&offset=${offset}${status ? `&status=${status}` : ""}${rng ? `&from=${encodeURIComponent(rng.from)}&to=${encodeURIComponent(rng.to)}` : ""}${fq}`);
   const settings = useTtc<{ payments_enabled?: boolean; payment_mode?: string } | null>("/settings");
   const recon = useTtc<Recon[]>("/action-queue?status=open&type=payment_reconciliation&limit=10");
   return (
@@ -46,6 +46,7 @@ export default function Payments() {
       </PageHead>
       <div className="mb-4 rounded-xl bg-amber-50 p-3 text-xs">Test mode only: live payments are disabled at the database level. Payment status changes only via verified provider webhooks. Providers: Razorpay, Stripe.
         {settings.data && <b className="ml-2">Payments {settings.data.payments_enabled ? "enabled" : "disabled"} · mode {settings.data.payment_mode ?? "test"}</b>}</div>
+      <RangeBanner range={rng} onClear={() => { setRng(null); setOffset(0); window.history.replaceState(null, "", window.location.pathname); }} />
       <FilterBar module="payments" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No payments" /> : (
         <>

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { filterExpr } from '@/lib/ttc/filters-db'
 import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute } from '@/lib/ttc/route'
-import { pageParams } from '@/lib/ttc/validate'
+import { isoDate, pageParams } from '@/lib/ttc/validate'
 
 const FIELDS: FieldMap = {}
 // GET /api/ttc/people?q=&limit=&offset=  (RLS-scoped read; viewer+)
@@ -22,6 +22,8 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
     .select('id, display_name, tags, custom_fields, created_at, ttc_identifier(id, kind, value_norm, valid_to)', { count: 'exact' })
     .eq('account_id', ctx.accountId).eq('status', 'active').order('created_at', { ascending: false }).range(offset, offset + limit - 1)
   if (ids) query = query.in('id', ids)
+  if (sp.has('from')) query = query.gte('created_at', isoDate(sp.get('from'), 'from'))
+  if (sp.has('to')) query = query.lt('created_at', isoDate(sp.get('to'), 'to'))
   { const fx = await filterExpr(sp, FIELDS, ctx.supabase, ctx.accountId, 'id'); if (fx) query = query.or(fx) }
   const { data, count, error } = await query
   if (error) throw new Error('database_error')

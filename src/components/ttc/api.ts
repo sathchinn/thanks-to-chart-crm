@@ -57,3 +57,10 @@ export function useTz() {
   const { data } = useTtc<{ timezone?: string } | null>("/settings");
   return data?.timezone ?? "Asia/Kolkata";
 }
+
+/** Date range handed over by a dashboard KPI card (?from=&to= ISO instants). Read once on first render. */
+export function urlRange(): { from: string; to: string } | null {
+  if (typeof window === "undefined") return null;
+  const sp = new URLSearchParams(window.location.search); const from = sp.get("from"), to = sp.get("to");
+  return from && to && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to)) ? { from, to } : null;
+}

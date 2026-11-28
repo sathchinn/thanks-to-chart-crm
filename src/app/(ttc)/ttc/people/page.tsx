@@ -1,14 +1,16 @@
 "use client";
 import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useEffect, useState } from "react";
-import { ttcFetch, useAction, useTtc } from "@/components/ttc/api";
-import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, Toast, Unavailable, fmtDate } from "@/components/ttc/ui";
+import { ttcFetch, urlRange, useAction, useTtc } from "@/components/ttc/api";
+import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, RangeBanner, Table, Toast, Unavailable, fmtDate } from "@/components/ttc/ui";
 import { useAuth } from "@/hooks/use-auth";
 
 type Ident = { id: string; kind: string; value_norm: string; valid_to: string | null };
 type Person = { id: string; display_name: string | null; tags: string[]; custom_fields?: Record<string, string> | null; created_at: string; ttc_identifier: Ident[] };
 type Detail = { person: Person & { ttc_identifier: Ident[] }; trials: { id: string; access_status: string; end_date: string | null; requested_at: string }[]; bookings: { id: string; status: string; starts_at: string }[]; access: { id: string; status: string; product: string }[] };
-type Note = { id: string; body: string; created_at: string };
+type Note = { id: string; body: string; created_at: string; kind?: string; outcome?: string | null; follow_up_at?: string | null; follow_up_done_at?: string | null; person_id?: string; ttc_person?: { display_name: string | null } | null };
+const OUTCOMES = ["interested", "not_interested", "no_answer", "call_back", "wrong_number", "other"];
+const nice = (v: string) => v.replace(/_/g, " ");
 type Dupe = { id: string; reason: string; person_id: string | null; other_person_id: string | null; username_norm: string | null; created_at: string };
 type Ev = { [k: string]: unknown };
 
@@ -39,6 +41,57 @@ function Fields({ p, onSaved }: { p: Person; onSaved: () => void }) {
   );
 }
 
+/** Add a plain note or a cold-call log (outcome + optional follow-up date). */
+function NoteForm({ personId, onSaved }: { personId: string; onSaved: () => void }) {
+  const [kind, setKind] = useState<"note" | "call">("note"); const [body, setBody] = useState(""); const [outcome, setOutcome] = useState(""); const [fu, setFu] = useState(""); const a = useAction();
+  return (
+    <form className="mb-3 space-y-2" onSubmit={async (e) => { e.preventDefault(); if (!body.trim()) return;
+      const payload = { body, kind, outcome: kind === "call" && outcome ? outcome : undefined, follow_up_at: fu ? `${fu}T09:00:00+05:30` : undefined };
+      if (await a.run(() => ttcFetch(`/people/${personId}/notes`, { method: "POST", body: payload }), kind === "call" ? "Call logged" : "Note added")) { setBody(""); setOutcome(""); setFu(""); onSaved(); } }}>
+      <div className="flex gap-2" role="group" aria-label="Entry type">
+        {(["note", "call"] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} className={`ttc-btn sm ${kind === k ? "primary" : ""}`} onClick={() => setKind(k)}>{k === "call" ? "Cold call" : "Note"}</button>)}
+      </div>
+      <textarea aria-label="Note text" className="ttc-input min-h-[70px]" placeholder={kind === "call" ? "What did they say?" : "Add a note"} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} />
+      {kind === "call" && <div className="flex flex-wrap gap-2">
+        <select aria-label="Call outcome" className="ttc-input !w-44" value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="">Outcome…</option>{OUTCOMES.map((o) => <option key={o} value={o}>{nice(o)}</option>)}</select>
+        <label className="flex items-center gap-1 text-xs">Follow up on <input type="date" aria-label="Follow-up date" className="ttc-input !w-40" value={fu} onChange={(e) => setFu(e.target.value)} /></label>
+      </div>}
+      <button className="ttc-btn primary" disabled={a.busy || !body.trim()}>{kind === "call" ? "Log call" : "Add note"}</button><Toast msg={a.msg} />
+    </form>
+  );
+}
+function NoteRow({ x, onChanged, showPerson, onOpen }: { x: Note; onChanged: () => void; showPerson?: boolean; onOpen?: (id: string) => void }) {
+  const a = useAction(); const [now] = useState(() => Date.now()); const pending = x.follow_up_at && !x.follow_up_done_at; const overdue = pending && new Date(x.follow_up_at!).getTime() < now;
+  return (
+    <div className="border-t border-[var(--t-line)] py-2 text-sm">
+      <p className="flex flex-wrap items-center gap-2">
+        {showPerson && x.person_id && <button className="font-semibold underline-offset-2 hover:underline" onClick={() => onOpen?.(x.person_id!)}>{x.ttc_person?.display_name ?? "Unnamed"}</button>}
+        {x.kind === "call" && <Badge status="call" tone="mute" />}{x.outcome && <Badge status={nice(x.outcome)} tone={x.outcome === "interested" ? "good" : "mute"} />}
+      </p>
+      <p className="whitespace-pre-wrap">{x.body}</p>
+      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--t-muted)]">{fmtDate(x.created_at)}
+        {x.follow_up_at && <span className={overdue ? "text-[var(--t-bad)]" : ""}>· follow-up {fmtDate(x.follow_up_at)}{x.follow_up_done_at ? " (done)" : overdue ? " (overdue)" : ""}</span>}
+        {x.follow_up_at && <button className="ttc-btn sm" disabled={a.busy} onClick={() => a.run(() => ttcFetch(`/notes?id=${x.id}`, { method: "PATCH", body: { done: !x.follow_up_done_at } }), "Updated").then((ok) => { if (ok) onChanged(); })}>{x.follow_up_done_at ? "Reopen" : "Mark done"}</button>}
+      </p>
+    </div>
+  );
+}
+/** All notes and calls across customers: search, filter, follow-ups due. */
+function NotesCenter({ onOpen }: { onOpen: (id: string) => void }) {
+  const [q, setQ] = useState(""); const [kind, setKind] = useState(""); const [due, setDue] = useState(false); const [offset, setOffset] = useState(0);
+  const list = useTtc<Note[]>(`/notes?limit=20&offset=${offset}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${kind ? `&kind=${kind}` : ""}${due ? "&due=1" : ""}`);
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label="Search notes" className="ttc-input !w-48" placeholder="Search notes" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
+        <select aria-label="Type" className="ttc-input !w-32" value={kind} onChange={(e) => { setKind(e.target.value); setOffset(0); }}><option value="">All</option><option value="note">Notes</option><option value="call">Calls</option></select>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={due} onChange={(e) => { setDue(e.target.checked); setOffset(0); }} />Follow-ups due</label>
+      </div>
+      {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No notes found" /> : <>{list.data.map((x) => <NoteRow key={x.id} x={x} showPerson onOpen={onOpen} onChanged={list.reload} />)}<Pager page={list.page} onChange={setOffset} /></>}
+    </div>
+  );
+}
+
 function Profile({ id }: { id: string }) {
   const d = useTtc<Detail>(`/people/${id}`);
   const n = useTtc<Note[]>(`/people/${id}/notes`);
@@ -60,13 +113,9 @@ function Profile({ id }: { id: string }) {
       <Card title="Bookings">
         {d.data!.bookings.length ? d.data!.bookings.map((b) => <p key={b.id} className="flex gap-2 py-1"><Badge status={b.status} />{fmtDate(b.starts_at)}</p>) : <Empty title="No bookings" />}
       </Card>
-      <Card title="Notes">
-        <form className="mb-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); if (!body.trim()) return;
-          if (await a.run(() => ttcFetch(`/people/${id}/notes`, { method: "POST", body: { body } }), "Note added")) { setBody(""); n.reload(); } }}>
-          <input className="ttc-input" placeholder="Add a note" value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
-          <button className="ttc-btn primary" disabled={a.busy}>Add</button>
-        </form><Toast msg={a.msg} />
-        {n.data?.length ? n.data.map((x) => <p key={x.id} className="border-t border-[var(--t-line)] py-2">{x.body}<span className="block text-[11px] text-[var(--t-muted)]">{fmtDate(x.created_at)}</span></p>) : <p className="text-xs text-[var(--t-muted)]">No notes</p>}
+      <Card title="Notes & calls">
+        <NoteForm personId={id} onSaved={n.reload} />
+        {n.data?.length ? n.data.map((x) => <NoteRow key={x.id} x={x} onChanged={n.reload} />) : <p className="text-xs text-[var(--t-muted)]">No notes yet.</p>}
       </Card>
       <Card title="Customer timeline">
         {tl.error ? (tl.error.status === 403 ? <Unavailable what="Timeline" why="Admin role required." /> : <ErrorBox error={tl.error} />) :
@@ -110,13 +159,14 @@ function Duplicates({ onChanged }: { onChanged: () => void }) {
 
 const FILTER_FIELDS: FieldDef[] = [{ key: "person.created_at", label: "Added on", type: "date" }];
 export default function People() {
-  const [fq, setFq] = useState("");
+  const [rng, setRng] = useState(urlRange); const [fq, setFq] = useState(""); const [notesOpen, setNotesOpen] = useState(false);
   const [q, setQ] = useState(""); const [dq, setDq] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(() => { const o = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("open"); return o && /^[0-9a-f-]{36}$/i.test(o) ? o : null; });
   useEffect(() => { const t = setTimeout(() => { setDq(q.trim()); setOffset(0); }, 300); return () => clearTimeout(t); }, [q]);
-  const list = useTtc<Person[]>(`/people?limit=25&offset=${offset}${dq ? `&q=${encodeURIComponent(dq)}` : ""}${fq}`);
+  const list = useTtc<Person[]>(`/people?limit=25&offset=${offset}${dq ? `&q=${encodeURIComponent(dq)}` : ""}${rng ? `&from=${encodeURIComponent(rng.from)}&to=${encodeURIComponent(rng.to)}` : ""}${fq}`);
   return (
     <>
-      <PageHead title="People"><input aria-label="Search people" className="ttc-input !w-64" placeholder="Search username, phone, email" value={q} onChange={(e) => setQ(e.target.value)} /></PageHead>
+      <PageHead title="People"><button className="ttc-btn" onClick={() => setNotesOpen(true)}>Notes &amp; calls</button><input aria-label="Search people" className="ttc-input !w-64" placeholder="Search username, phone, email" value={q} onChange={(e) => setQ(e.target.value)} /></PageHead>
+      <RangeBanner range={rng} onClear={() => { setRng(null); setOffset(0); window.history.replaceState(null, "", window.location.pathname); }} />
       <FilterBar module="people" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title={dq ? "No matches" : "No people yet"} hint="People are created from contacts and trial requests." /> : (
         <>
@@ -130,6 +180,7 @@ export default function People() {
           <Pager page={list.page} onChange={setOffset} />
         </>)}
       <Duplicates onChanged={list.reload} />
+      <Drawer open={notesOpen} onClose={() => setNotesOpen(false)} title="Notes & calls"><NotesCenter onOpen={(pid) => { setNotesOpen(false); setSel(pid); }} /></Drawer>
       <Drawer open={!!sel} onClose={() => setSel(null)} title="Customer profile">{sel && <Profile id={sel} />}</Drawer>
     </>
   );

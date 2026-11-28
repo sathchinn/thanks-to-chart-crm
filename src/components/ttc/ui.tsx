@@ -82,3 +82,11 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
 export const fmtDate = (iso?: string | null, tz?: string) =>
   iso ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: tz }).format(new Date(iso)) : "—";
 export const fmtMoney = (minor: number, cur: string) => new Intl.NumberFormat("en-IN", { style: "currency", currency: cur }).format(minor / 100);
+
+/** Shows the dashboard range a page was opened with, in Asia/Kolkata, with a way to clear it. */
+export function RangeBanner({ range, onClear }: { range: { from: string; to: string } | null; onClear: () => void }) {
+  if (!range) return null;
+  const f = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" }).format(new Date(iso));
+  const last = new Date(new Date(range.to).getTime() - 1);
+  return <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-[var(--t-soft)] p-3 text-xs">Dashboard range: <b>{f(range.from) === f(last.toISOString()) ? f(range.from) : `${f(range.from)} – ${f(last.toISOString())}`}</b> (IST)<button className="ttc-btn sm" onClick={onClear}>Clear range</button></p>;
+}
