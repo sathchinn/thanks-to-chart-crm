@@ -5,7 +5,7 @@ import { ttcHref } from './ttc-href.ts'
 test('stays inside TTC for shared modules', () => {
   assert.equal(ttcHref('/broadcasts/new', true), '/ttc/broadcasts/new')
   assert.equal(ttcHref('/broadcasts', true), '/ttc/broadcasts')
-  assert.equal(ttcHref('/flows', true), '/ttc/flow-builder')
+  assert.equal(ttcHref('/flows', true), '/ttc/flows')
   assert.equal(ttcHref('/flows/abc/runs', true), '/ttc/flows/abc/runs')
   assert.equal(ttcHref('/automations', true), '/ttc/automation-builder')
   assert.equal(ttcHref('/automations/new?template=x', true), '/ttc/automations/new?template=x')

@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -659,6 +660,17 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   const [state, setState] = useState<BuilderInitial>(initial)
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // Unsaved-change guard: Back asks before discarding entered configuration.
+  const savedRef = useRef(JSON.stringify(initial))
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const dirty = JSON.stringify(state) !== savedRef.current
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirty])
+  const goBack = () => (dirty ? setConfirmLeave(true) : router.push("/automations"))
 
   function patchTop<K extends keyof BuilderInitial>(key: K, value: BuilderInitial[K]) {
     setState((s) => ({ ...s, [key]: value }))
@@ -690,7 +702,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
     setState((s) => ({ ...s, steps: moveAt(s.steps, path, direction) }))
   }
 
-  async function save() {
+  async function save(leaveAfter = false): Promise<boolean> {
     setSaving(true)
     try {
       const payload = {
@@ -728,12 +740,15 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         } else {
           toast.error(body?.error ?? t("toasts.saveFailed"))
         }
-        return
+        return false
       }
       toast.success(isEditing ? t("toasts.saved") : t("toasts.created"))
-      if (!isEditing && body?.automation?.id) {
+      savedRef.current = JSON.stringify(state)
+      if (leaveAfter) router.push("/automations")
+      else if (!isEditing && body?.automation?.id) {
         router.replace(`/automations/${body.automation.id}/edit`)
       }
+      return true
     } finally {
       setSaving(false)
     }
@@ -747,11 +762,12 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
       <header className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-card/80 px-3 py-3 sm:gap-3 sm:px-4">
         <button
           type="button"
-          onClick={() => router.push("/automations")}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          onClick={goBack}
+          className="flex h-9 flex-shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label={t("backToAutomations")}
         >
           <ArrowLeft className="h-4 w-4" />
+          <span>Back</span>
         </button>
         <input
           value={state.name}
@@ -768,7 +784,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           />
         </div>
         <Button
-          onClick={save}
+          onClick={() => void save()}
           disabled={saving}
           className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
@@ -776,6 +792,20 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           {isEditing ? t("save") : t("saveDraft")}
         </Button>
       </header>
+
+      {confirmLeave && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">
+          <div className="w-full max-w-sm space-y-3 rounded-xl bg-card p-5 shadow-xl">
+            <h2 className="text-base font-semibold">Leave without saving?</h2>
+            <p className="text-sm text-muted-foreground">Your trigger and steps have unsaved changes.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmLeave(false)}>Keep editing</Button>
+              <Button variant="outline" onClick={() => router.push("/automations")}>Discard</Button>
+              <Button disabled={saving} onClick={async () => { if (!(await save(true))) setConfirmLeave(false) }}>Save as draft &amp; leave</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Canvas */}
       <div className="relative flex-1 overflow-y-auto">

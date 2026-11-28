@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { qualifyNow } from '@/lib/ttc/pipeline'
 import { isEmojiOnly } from '@/lib/inbound/emoji'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
@@ -802,6 +803,11 @@ async function processMessage(
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
+  }
+
+  // Event-driven pipeline qualification (verified events + a distinct, non-emoji, non-greeting message). Never throws.
+  if (inboundText.trim() && !isEmojiOnly(inboundText)) {
+    await qualifyNow(supabaseAdmin(), accountId, { contactId: contactRecord.id })
   }
 
   // AI auto-reply. Runs only for plain-text inbound the deterministic

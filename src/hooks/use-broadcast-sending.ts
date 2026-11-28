@@ -1,5 +1,9 @@
 'use client';
 
+import { dedupeById, recentlyMessagedContactIds } from '@/lib/broadcast-dedupe';
+import { toast } from 'sonner';
+
+const NO_BROADCAST = '00000000-0000-0000-0000-000000000000';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -322,7 +326,13 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       // ── Step 1: Resolve audience contacts ─────────────────────────
       setProgress(5);
-      const contacts = await resolveAudience(payload.audience);
+      const resolved = await resolveAudience(payload.audience);
+      // Duplicate-send protection: one message per contact, and skip anyone who already got this template
+      // from another broadcast in the last 24h (retries of THIS broadcast are covered by idempotency keys).
+      const { unique: uniqueContacts } = dedupeById(resolved);
+      const recent = await recentlyMessagedContactIds(supabase, payload.template.name, uniqueContacts.map((c) => c.id), NO_BROADCAST);
+      const contacts = uniqueContacts.filter((c) => !recent.has(c.id));
+      if (recent.size > 0) toast.info(`${recent.size} contact(s) skipped: already sent this template in the last 24h`);
 
       if (contacts.length === 0) {
         throw new Error(t('noContactsForAudience'));

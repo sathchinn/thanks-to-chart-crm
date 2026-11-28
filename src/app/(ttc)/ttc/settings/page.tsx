@@ -14,7 +14,7 @@ import { ApiKeysSettings } from "@/components/settings/api-keys-settings";
 
 type S = { trial_days: number; trial_reminder_days: number; trial_auto_approve: boolean; timezone: string; min_notice_minutes: number; max_days_ahead: number; payments_enabled: boolean; payment_mode: string };
 type Cfg = { types: { key: string; name: string; duration_minutes: number; buffer_minutes: number; active: boolean }[]; business_hours: { id: string; weekday: number; start_time: string; end_time: string }[]; exceptions: { id: string; on_date: string }[] };
-const TABS = ["Business", "Booking", "Payments", "Team", "WhatsApp", "Templates", "Message Library", "Fields & Tags", "Inbox", "Deals", "API Keys"] as const;
+const TABS = ["Business", "Booking", "Payments", "Team", "WhatsApp", "Templates", "Quick Replies", "Fields & Tags", "Inbox", "Deals", "API Keys"] as const;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) { return <label className="mb-3 block text-[13px]"><span className="mb-1 block font-medium">{label}</span>{children}</label>; }
@@ -62,7 +62,7 @@ export default function Settings() {
       {tab === "Team" && <MembersTab />}
       {tab === "WhatsApp" && <WhatsAppConfig />}
       {tab === "Templates" && <TemplateManager />}
-      {tab === "Message Library" && <QuickRepliesManager />}
+      {tab === "Quick Replies" && <QuickRepliesManager />}
       {tab === "Fields & Tags" && <FieldsAndTagsPanel />}
       {tab === "Inbox" && <InboxSettings />}
       {tab === "Deals" && <DealsSettings />}

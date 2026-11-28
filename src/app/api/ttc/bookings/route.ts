@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { qualifyNow } from '@/lib/ttc/pipeline'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { filterExpr } from '@/lib/ttc/filters-db'
 import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute, resultJson } from '@/lib/ttc/route'
@@ -31,8 +33,10 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
 export const POST = ttcRoute('agent', async (req, ctx) => {
   const b = await jsonBody(req)
   const override = b.admin_override === true
-  return resultJson(await rpc('ttc_create_booking', { p_account_id: ctx.accountId, p_type_key: str(b.type_key, 'type_key', 30),
+  const created = await rpc('ttc_create_booking', { p_account_id: ctx.accountId, p_type_key: str(b.type_key, 'type_key', 30),
     p_starts_at: isoDate(b.starts_at, 'starts_at'), p_contact_id: optUuid(b.contact_id, 'contact_id'), p_person_id: optUuid(b.person_id, 'person_id'),
     p_source: 'admin', p_external_ref: null, p_idempotency_key: optStr(b.idempotency_key, 'idempotency_key', 100), p_actor: ctx.userId,
-    p_customer_tz: optStr(b.customer_timezone, 'customer_timezone', 64), p_notes: optStr(b.notes, 'notes', 1000), p_admin_override: override }))
+    p_customer_tz: optStr(b.customer_timezone, 'customer_timezone', 64), p_notes: optStr(b.notes, 'notes', 1000), p_admin_override: override })
+  if (created.result === 'ok') await qualifyNow(supabaseAdmin(), ctx.accountId, { contactId: optUuid(b.contact_id, 'contact_id'), personId: optUuid(b.person_id, 'person_id') })
+  return resultJson(created)
 })

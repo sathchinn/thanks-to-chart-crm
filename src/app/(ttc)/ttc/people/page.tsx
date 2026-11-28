@@ -111,7 +111,7 @@ function Duplicates({ onChanged }: { onChanged: () => void }) {
 const FILTER_FIELDS: FieldDef[] = [{ key: "person.created_at", label: "Added on", type: "date" }];
 export default function People() {
   const [fq, setFq] = useState("");
-  const [q, setQ] = useState(""); const [dq, setDq] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
+  const [q, setQ] = useState(""); const [dq, setDq] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(() => { const o = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("open"); return o && /^[0-9a-f-]{36}$/i.test(o) ? o : null; });
   useEffect(() => { const t = setTimeout(() => { setDq(q.trim()); setOffset(0); }, 300); return () => clearTimeout(t); }, [q]);
   const list = useTtc<Person[]>(`/people?limit=25&offset=${offset}${dq ? `&q=${encodeURIComponent(dq)}` : ""}${fq}`);
   return (

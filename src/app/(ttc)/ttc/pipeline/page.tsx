@@ -1,12 +1,13 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ttcFetch, useAction, useTtc } from "@/components/ttc/api";
 import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
-import { Badge, Empty, ErrorBox, PageHead, Skeleton, Toast, fmtDate } from "@/components/ttc/ui";
+import { Badge, ErrorBox, PageHead, Skeleton, Toast, fmtDate } from "@/components/ttc/ui";
 import { useAuth } from "@/hooks/use-auth";
 
 type Stage = { id: string; name: string; color: string; stage_key: string };
-type Deal = { id: string; title: string; value: number; currency: string; status: string; stage_id: string; stage_locked: boolean; stage_changed_at: string; contacts: { name: string | null; phone_number: string | null } | null };
+type Deal = { person_id: string | null; conversation_id: string | null; id: string; title: string; value: number; currency: string; status: string; stage_id: string; stage_locked: boolean; stage_changed_at: string; contacts: { name: string | null; phone_number: string | null } | null };
 type Board = { pipeline_id: string; stages: Stage[]; deals: Deal[]; totals: Record<string, number> };
 type Person = { id: string; display_name: string | null };
 const FIELDS: FieldDef[] = [
@@ -56,8 +57,8 @@ export default function Pipeline() {
       <FilterBar module="pipeline" fields={FIELDS} onChange={setFq} />
       {canWrite && <AddDeal onAdded={q.reload} />}
       <Toast msg={a.msg} />
-      {q.error ? <ErrorBox error={q.error} onRetry={q.reload} /> : q.loading && !q.data ? <Skeleton /> : !deals.length && !Object.values(q.data?.totals ?? {}).some(Boolean) ? <Empty title="No deals yet" hint="Add a person above. Qualification needs a verified trial/booking AND a real (non-emoji) message." /> : (
-        <div className="grid gap-3 overflow-x-auto lg:grid-cols-5">
+      {q.error ? <ErrorBox error={q.error} onRetry={q.reload} /> : q.loading && !q.data ? <Skeleton /> : (
+        <div className="overflow-x-auto"><div className="grid min-w-[1100px] grid-cols-5 gap-3" data-testid="kanban">
           {stages.map((s) => {
             const col = deals.filter((d) => (moved[d.id] ?? d.stage_id) === s.id);
             return (
@@ -67,16 +68,16 @@ export default function Pipeline() {
                 <ul className="space-y-2">
                   {col.map((d) => (
                     <li key={d.id} draggable={canWrite} onDragStart={() => setDrag(d.id)} onDragEnd={() => setDrag(null)} className="ttc-card cursor-grab p-3 text-sm">
-                      <p className="font-medium">{d.title}</p>
+                      <p className="font-medium">{d.person_id ? <Link className="hover:underline" href={`/ttc/people?open=${d.person_id}`}>{d.title}</Link> : d.title}</p>
                       <p className="text-xs text-[var(--t-muted)]">{d.contacts?.phone_number ?? d.contacts?.name ?? "—"}</p>
-                      <p className="mt-1 flex items-center gap-2 text-xs">{d.value ? `${d.currency} ${d.value}` : ""}{d.stage_locked && <Badge status="manual lock" tone="warn" />}<span className="ml-auto text-[var(--t-muted)]">{fmtDate(d.stage_changed_at)}</span></p>
+                      <p className="mt-1 flex items-center gap-2 text-xs">{d.conversation_id && <Link className="underline" href={`/ttc/inbox?c=${d.conversation_id}`}>Chat</Link>}{d.value ? `${d.currency} ${d.value}` : ""}{d.stage_locked && <Badge status="manual lock" tone="warn" />}<span className="ml-auto text-[var(--t-muted)]">{fmtDate(d.stage_changed_at)}</span></p>
                       {canWrite && <select aria-label={`Move ${d.title}`} className="ttc-input mt-2 !py-1 text-xs" value={moved[d.id] ?? d.stage_id} onChange={(e) => { const t = stages.find((x) => x.id === e.target.value); if (t) void move(d, t); }}>{stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
                     </li>))}
-                  {!col.length && <li className="py-4 text-center text-xs text-[var(--t-muted)]">Empty</li>}
+                  {!col.length && <li className="py-4 text-center text-xs text-[var(--t-muted)]">No deals</li>}
                 </ul>
               </section>);
           })}
-        </div>)}
+        </div></div>)}
       {q.data && q.page && q.page.total > deals.length && <p className="mt-3 text-xs text-[var(--t-muted)]">Showing {deals.length} of {q.page.total} deals; narrow with filters. Stage counts above are exact.</p>}
     </>
   );

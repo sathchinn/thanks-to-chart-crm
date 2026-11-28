@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { qualifyNow } from '@/lib/ttc/pipeline'
 import { filterExpr } from '@/lib/ttc/filters-db'
 import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute, resultJson, errorJson } from '@/lib/ttc/route'
@@ -53,6 +54,7 @@ export const POST = ttcRoute('admin', async (req, ctx) => {
     p_provider: provider, p_amount_minor: amount, p_tax_minor: tax,
     p_currency: currency, p_description: description, p_idempotency_key: optStr(b.idempotency_key, 'idempotency_key', 100), p_actor: ctx.userId })
   if (created.result !== 'ok' || created.replayed) return resultJson(created)
+  if (created.payment_id && optUuid(b.person_id, 'person_id')) await qualifyNow(db, ctx.accountId, { personId: optUuid(b.person_id, 'person_id') })
   if (productId) await db.from('ttc_payment').update({ product_id: productId }).eq('id', created.payment_id as string).eq('account_id', ctx.accountId)
   const { data: s } = await db.rpc('ttc_settings_get', { p_account_id: ctx.accountId })
   if (!(s as { payments_enabled?: boolean } | null)?.payments_enabled) {

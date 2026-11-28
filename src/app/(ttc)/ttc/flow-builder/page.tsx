@@ -1,2 +1,3 @@
-// Existing flows module (visual canvas, validation, save/draft, runs). Embedded unchanged in the TTC shell.
-export { default } from "@/app/(dashboard)/flows/page";
+// Figma "Automations / Visual Builder" (7:614), backed by the existing automations engine (/api/automations).
+import { VisualBuilder } from "@/components/ttc/visual-builder";
+export default function Page() { return <VisualBuilder />; }
