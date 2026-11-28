@@ -24,6 +24,52 @@ function Expiry({ t, reminder }: { t: Trial; reminder: number }) {
   return <span>{t.end_date}{live && (n < 0 ? <span className="ml-2 text-[var(--t-bad)]">overdue</span> : <span className={`ml-2 ${n <= reminder ? "text-[var(--t-warn)]" : "text-[var(--t-muted)]"}`}>{n}d left{n <= reminder ? " · reminder window" : ""}</span>)}</span>;
 }
 
+type Grant = { id: string; status: string; pending_action: string | null; expires_at: string | null; last_error: string | null };
+/** Access confirmation / extension for the trial's access grant (all transitions are enforced in SQL). */
+function Access({ trialId, onChanged }: { trialId: string; onChanged: () => void }) {
+  const g = useTtc<Grant[]>(`/access?source_id=${trialId}&limit=1`);
+  const a = useAction(); const [ext, setExt] = useState(""); const [ref, setRef] = useState("");
+  const grant = g.data?.[0];
+  if (g.loading) return <Skeleton rows={1} />;
+  if (g.error) return <ErrorBox error={g.error} onRetry={g.reload} />;
+  if (!grant) return <p className="mt-3 text-xs text-[var(--t-muted)]">No access grant yet — it is created when the trial is approved.</p>;
+  const act = async (action: string, extra: object = {}) => { if (await a.run(() => ttcFetch(`/access/${grant.id}`, { method: "POST", body: { action, ...extra } }), "Access updated")) { g.reload(); onChanged(); } };
+  const live = grant.status === "active" || grant.status === "suspended";
+  return (
+    <div className="mt-3 space-y-2 rounded-xl bg-[var(--t-field)] p-3 text-xs">
+      <p><b>Access</b> <Badge status={grant.status} />{grant.pending_action && <span className="ml-2">pending: {grant.pending_action}</span>}{grant.expires_at && <span className="ml-2">expires {fmtDate(grant.expires_at)}</span>}</p>
+      {grant.last_error && <p className="text-[var(--t-bad)]">Last error: {grant.last_error}</p>}
+      {(grant.status === "pending_grant" || grant.pending_action) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input aria-label="External reference" className="ttc-input !w-48" placeholder="External ref (optional)" maxLength={200} value={ref} onChange={(e) => setRef(e.target.value)} />
+          <button className="ttc-btn sm primary" disabled={a.busy} onClick={() => act("confirm", { external_ref: ref || undefined })}>Confirm access done</button>
+          <button className="ttc-btn sm" disabled={a.busy} onClick={() => act("fail", { error: "Operator could not complete the external step" })}>Mark failed</button>
+        </div>)}
+      {live && !grant.pending_action && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="date" aria-label="New expiry" className="ttc-input !w-40" value={ext} onChange={(e) => setExt(e.target.value)} />
+          <button className="ttc-btn sm" disabled={a.busy || !ext} onClick={() => act("extend", { expires_at: `${ext}T23:59:59+05:30` })}>Extend</button>
+          {grant.status === "active" ? <button className="ttc-btn sm" disabled={a.busy} onClick={() => act("suspend")}>Suspend</button> : <button className="ttc-btn sm" disabled={a.busy} onClick={() => act("resume")}>Resume</button>}
+        </div>)}
+      <Toast msg={a.msg} />
+    </div>
+  );
+}
+
+function NewTrial({ onDone }: { onDone: () => void }) {
+  const [q, setQ] = useState(""); const [pid, setPid] = useState<string | null>(null); const [user, setUser] = useState(""); const a = useAction();
+  const res = useTtc<{ id: string; display_name: string | null }[]>(!pid && q.trim().length >= 2 ? `/people?limit=5&q=${encodeURIComponent(q.trim())}` : null);
+  return (
+    <form className="space-y-3 text-sm" onSubmit={async (e) => { e.preventDefault(); if (pid && await a.run(() => ttcFetch("/trials", { method: "POST", body: { person_id: pid, username: user } }), "Trial created")) { setPid(null); setQ(""); setUser(""); onDone(); } }}>
+      <input aria-label="Find person" className="ttc-input" placeholder="Find person (name, phone)" value={q} onChange={(e) => { setQ(e.target.value); setPid(null); }} />
+      {res.data?.map((p) => <button type="button" key={p.id} className="ttc-btn sm mr-2" onClick={() => { setPid(p.id); setQ(p.display_name ?? "Selected"); }}>{p.display_name ?? "Unnamed"}</button>)}
+      <input aria-label="TradingView username" className="ttc-input" placeholder="TradingView username" required maxLength={30} value={user} onChange={(e) => setUser(e.target.value)} />
+      <button className="ttc-btn primary" disabled={a.busy || !pid || !user.trim()}>Create trial request</button>
+      <Toast msg={a.msg} />
+    </form>
+  );
+}
+
 function Detail({ id, onChanged, admin }: { id: string; onChanged: () => void; admin: boolean }) {
   const q = useTtc<Detail>(`/trials/${id}`);
   const a = useAction();
@@ -48,7 +94,7 @@ function Detail({ id, onChanged, admin }: { id: string; onChanged: () => void; a
           </div>
           {pending && <div role="alertdialog" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs">Confirm “{pending}”?<button className="ttc-btn sm danger ml-2" disabled={a.busy} onClick={() => go(pending)}>Confirm</button><button className="ttc-btn sm ml-2" onClick={() => setPending(null)}>Cancel</button></div>}
           <div className="mt-2"><Toast msg={a.msg} /></div>
-          <div className="mt-3"><Unavailable what="Trial extension" why="No extension endpoint exists in Phase 3." /></div>
+          <Access trialId={id} onChanged={() => { q.reload(); onChanged(); }} />
         </Card>
       ) : <Unavailable what="Decisions" why="Admin role required." />}
       <Card title="History">
@@ -67,7 +113,7 @@ const FILTER_FIELDS: FieldDef[] = [
 ];
 const urlParam = (k: string) => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(k) ?? "");
 export default function Trials() {
-  const [fq, setFq] = useState(""); const [expiring] = useState(() => urlParam("expiring"));
+  const [fq, setFq] = useState(""); const [newOpen, setNewOpen] = useState(false); const [expiring] = useState(() => urlParam("expiring"));
   const { accountRole } = useAuth();
   const admin = accountRole === "admin" || accountRole === "owner";
   const [status, setStatus] = useState(() => (STATUSES.includes(urlParam("status")) ? urlParam("status") : "")); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
@@ -77,6 +123,7 @@ export default function Trials() {
   return (
     <>
       <PageHead title="Trials">
+        <button className="ttc-btn primary" onClick={() => setNewOpen(true)}>New trial</button>
         <select aria-label="Filter by status" className="ttc-input !w-44" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
           {STATUSES.map((s) => <option key={s} value={s}>{s ? s.replace("_", " ") : "All statuses"}</option>)}
         </select>
@@ -94,6 +141,7 @@ export default function Trials() {
           </Table>
           <Pager page={list.page} onChange={setOffset} />
         </>)}
+      <Drawer open={newOpen} onClose={() => setNewOpen(false)} title="New trial"><NewTrial onDone={() => { setNewOpen(false); list.reload(); }} /></Drawer>
       <Drawer open={!!sel} onClose={() => setSel(null)} title="Trial">{sel && <Detail id={sel} admin={admin} onChanged={list.reload} />}</Drawer>
     </>
   );

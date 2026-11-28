@@ -26,7 +26,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_pipelines_ttc ON pipelines (account_id) WHE
 -- stage_locked: a human moved the deal backward / to Not Qualified, so automation must not override it.
 ALTER TABLE deals ADD COLUMN IF NOT EXISTS stage_locked BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE deals ADD COLUMN IF NOT EXISTS stage_changed_at TIMESTAMPTZ NOT NULL DEFAULT now();
-CREATE UNIQUE INDEX IF NOT EXISTS ux_deals_ttc_contact ON deals (pipeline_id, contact_id) WHERE status = 'open';
+-- is_ttc scopes the one-open-deal-per-contact rule to TTC deals, so legacy duplicate rows can never block this migration.
+ALTER TABLE deals ADD COLUMN IF NOT EXISTS is_ttc BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE deals SET is_ttc = TRUE WHERE pipeline_id IN (SELECT id FROM pipelines WHERE is_ttc) AND NOT is_ttc;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_deals_ttc_contact ON deals (pipeline_id, contact_id) WHERE is_ttc AND status = 'open';
 
 CREATE TABLE IF NOT EXISTS ttc_deal_event (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

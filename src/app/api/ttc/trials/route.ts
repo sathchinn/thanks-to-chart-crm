@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
 import { filterExpr } from '@/lib/ttc/filters-db'
 import type { FieldMap } from '@/lib/ttc/filters'
-import { ttcRoute } from '@/lib/ttc/route'
-import { oneOf, pageParams } from '@/lib/ttc/validate'
+import { ttcRoute, resultJson, errorJson } from '@/lib/ttc/route'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { rpc } from '@/lib/ttc/rpc'
+import { jsonBody, optStr, optUuid, oneOf, pageParams, str } from '@/lib/ttc/validate'
 
 const STATUSES = ['pending', 'under_review', 'approved', 'active', 'expired', 'rejected', 'revoked'] as const
 const FIELDS: FieldMap = {
@@ -26,4 +28,28 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
   const { data, count, error } = await q
   if (error) throw new Error('database_error')
   return NextResponse.json({ data, page: { limit, offset, total: count ?? 0 } })
+})
+
+// POST { username, person_id | contact_id, whatsapp? } — create a trial request (eligibility + duplicate rules run in SQL).
+// Idempotent: the key is derived from contact + username, so a double click replays the first result.
+export const POST = ttcRoute('agent', async (req, ctx) => {
+  const b = await jsonBody(req)
+  const db = supabaseAdmin()
+  let contactId = optUuid(b.contact_id, 'contact_id')
+  const personId = optUuid(b.person_id, 'person_id')
+  if (!contactId && personId) {
+    const { data } = await db.from('ttc_contact_person').select('contact_id').eq('account_id', ctx.accountId).eq('person_id', personId).limit(1).maybeSingle()
+    contactId = (data?.contact_id as string) ?? null
+  }
+  if (!contactId) return errorJson('invalid_request', 'A person with a linked WhatsApp contact (or contact_id) is required', 400)
+  const { data: contact } = await db.from('contacts').select('phone').eq('id', contactId).eq('account_id', ctx.accountId).maybeSingle()
+  if (!contact) return errorJson('not_found', 'Contact not found', 404)
+  const username = str(b.username, 'username', 60)
+  const r = await rpc('ttc_request_trial', { p_account_id: ctx.accountId, p_contact_id: contactId,
+    p_whatsapp: optStr(b.whatsapp, 'whatsapp', 30) ?? (contact.phone as string | null), p_username: username,
+    p_idempotency_key: `manual:${contactId}:${username.toLowerCase()}` })
+  // Business outcomes of ttc_request_trial (not in the generic status map).
+  if (r.result === 'reserved') return NextResponse.json({ data: r }, { status: 201 })
+  if (['in_progress', 'already_used', 'username_linked_elsewhere'].includes(r.result)) return errorJson(r.result, ({ in_progress: 'A trial is already in progress for this person', already_used: 'This person has already used their trial', username_linked_elsewhere: 'That username belongs to another person; a duplicate review was opened' } as Record<string, string>)[r.result]!, 409)
+  return resultJson(r)
 })

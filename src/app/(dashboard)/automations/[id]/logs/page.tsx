@@ -1,7 +1,7 @@
 "use client"
 
 import { use, useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useAppRouter as useRouter } from "@/lib/use-app-router";
 import {
   ArrowLeft,
   Check,

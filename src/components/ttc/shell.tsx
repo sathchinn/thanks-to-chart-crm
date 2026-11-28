@@ -9,8 +9,8 @@ import "./ttc.css";
 
 // Nav mirrors Figma "Navigation" instance (7:615), limited to screens with a Phase 3 backend.
 export const NAV = [
-  ["/ttc/dashboard", "Dashboard"], ["/ttc/inbox", "Inbox"], ["/ttc/flow-builder", "Flow Builder"], ["/ttc/automation-builder", "Automation Builder"],
-  ["/ttc/people", "People"], ["/ttc/pipeline", "Pipeline"], ["/ttc/trials", "Trials"], ["/ttc/bookings", "Bookings"], ["/ttc/payments", "Payments"], ["/ttc/notifications", "Notifications"], ["/ttc/settings", "Settings"],
+  ["/ttc/dashboard", "Dashboard"], ["/ttc/inbox", "Inbox"], ["/ttc/contacts", "Contacts"], ["/ttc/broadcasts", "Broadcasts"], ["/ttc/ai", "AI Assistant"], ["/ttc/flow-builder", "Flow Builder"], ["/ttc/automation-builder", "Automation Builder"],
+  ["/ttc/people", "People"], ["/ttc/pipeline", "Pipeline"], ["/ttc/trials", "Trials"], ["/ttc/bookings", "Bookings"], ["/ttc/payments", "Payments"], ["/ttc/commerce", "Commerce"], ["/ttc/sales", "Ads & Sales"], ["/ttc/action-queue", "Action Queue"], ["/ttc/notifications", "Notifications"], ["/ttc/settings", "Settings"],
 ] as const;
 
 function Inner({ children }: { children: ReactNode }) {
@@ -25,7 +25,7 @@ function Inner({ children }: { children: ReactNode }) {
   const here = NAV.find(([h]) => path.startsWith(h))?.[1] ?? "";
   return (
     <div className="ttc flex h-screen overflow-hidden">
-      <nav aria-label="Workspace" className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-[208px] flex-col bg-white p-5 lg:static lg:flex`}>
+      <nav aria-label="Workspace" className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-[208px] flex-col overflow-y-auto bg-white p-5 lg:static lg:flex`}>
         <p className="text-[17px] font-bold">Thanks To Chart</p>
         <p className="mb-6 text-[10px] text-[var(--t-muted)]">CRM 2.0 / WORKSPACE</p>
         <ul className="space-y-1">

@@ -22,7 +22,7 @@
  * /flows/[id]/runs) — those don't belong in the hook.
  */
 
-import { useRouter } from "next/navigation";
+import { useAppRouter as useRouter } from "@/lib/use-app-router";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,

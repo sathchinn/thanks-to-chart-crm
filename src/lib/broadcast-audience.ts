@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { fetchAllInChunks, fetchAllPages } from '@/lib/supabase/paged-query';
 import type { Contact } from '@/types';
+import { segmentContactIds } from '@/lib/ttc/filters-db';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -11,7 +12,7 @@ export interface CustomFieldFilter {
   value: string;
 }
 
-export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+export type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'segment';
 
 export interface CsvAudienceRow {
   phone: string;
@@ -24,6 +25,8 @@ export interface AudienceConfig {
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
   excludeTagIds?: string[];
+  /** ttc_saved_filter id (a person-level saved segment). */
+  segmentId?: string;
 }
 
 async function withContext<T>(label: string, run: () => Promise<T>): Promise<T> {
@@ -118,6 +121,9 @@ async function fetchAudienceContactIds(
   }
   if (audience.type === 'custom_field' && hasCustomFieldFilter(audience)) {
     return fetchCustomFieldContactIds(db, audience.customField);
+  }
+  if (audience.type === 'segment' && audience.segmentId) {
+    return segmentContactIds(db, audience.segmentId);
   }
   return null;
 }

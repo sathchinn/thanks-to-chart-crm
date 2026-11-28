@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv' | 'segment';
 type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
 interface CustomFieldFilter {
@@ -35,6 +35,7 @@ interface AudienceConfig {
   customField?: CustomFieldFilter;
   csvContacts?: { phone: string; name?: string }[];
   excludeTagIds?: string[];
+  segmentId?: string;
 }
 
 interface Step2Props {
@@ -88,7 +89,19 @@ export function Step2SelectAudience({
       description: t('selectAudience.csvDesc'),
       icon: Upload,
     },
+    {
+      type: 'segment',
+      label: 'Saved segment',
+      description: 'Send to a reusable customer segment saved from People filters.',
+      icon: Users,
+    },
   ], [t]);
+  const [segments, setSegments] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (audience.type !== 'segment') return;
+    void createClient().from('ttc_saved_filter').select('id, name').eq('is_segment', true).eq('module', 'people').order('name')
+      .then(({ data }) => setSegments((data as { id: string; name: string }[]) ?? []));
+  }, [audience.type]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -238,7 +251,8 @@ export function Step2SelectAudience({
       audience.customField.value.length > 0) ||
     (audience.type === 'csv' &&
       audience.csvContacts &&
-      audience.csvContacts.length > 0);
+      audience.csvContacts.length > 0) ||
+    (audience.type === 'segment' && !!audience.segmentId);
 
   return (
     <div className="space-y-6">
@@ -269,6 +283,7 @@ export function Step2SelectAudience({
                       : undefined,
                   csvContacts:
                     option.type === 'csv' ? audience.csvContacts : undefined,
+                  segmentId: option.type === 'segment' ? audience.segmentId : undefined,
                 })
               }
               className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
@@ -296,6 +311,18 @@ export function Step2SelectAudience({
           );
         })}
       </div>
+
+      {audience.type === 'segment' && (
+        <div className="space-y-2">
+          <label htmlFor="bc-segment" className="text-sm font-medium text-foreground">Segment</label>
+          <select id="bc-segment" className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={audience.segmentId ?? ''}
+            onChange={(e) => onUpdate({ ...audience, segmentId: e.target.value || undefined })}>
+            <option value="">Select a saved segment…</option>
+            {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          {segments.length === 0 && <p className="text-xs text-muted-foreground">No segments yet — build one under People → Filters → “Reusable segment”.</p>}
+        </div>
+      )}
 
       {audience.type === 'tags' && (
         <div className="rounded-xl border border-border bg-card/50 p-4">

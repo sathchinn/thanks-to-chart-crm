@@ -6,13 +6,38 @@ import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table,
 import { useAuth } from "@/hooks/use-auth";
 
 type Ident = { id: string; kind: string; value_norm: string; valid_to: string | null };
-type Person = { id: string; display_name: string | null; tags: string[]; created_at: string; ttc_identifier: Ident[] };
+type Person = { id: string; display_name: string | null; tags: string[]; custom_fields?: Record<string, string> | null; created_at: string; ttc_identifier: Ident[] };
 type Detail = { person: Person & { ttc_identifier: Ident[] }; trials: { id: string; access_status: string; end_date: string | null; requested_at: string }[]; bookings: { id: string; status: string; starts_at: string }[]; access: { id: string; status: string; product: string }[] };
 type Note = { id: string; body: string; created_at: string };
 type Dupe = { id: string; reason: string; person_id: string | null; other_person_id: string | null; username_norm: string | null; created_at: string };
 type Ev = { [k: string]: unknown };
 
 const ids = (p: Person, kind: string) => p.ttc_identifier?.filter((i) => !i.valid_to && i.kind.includes(kind)).map((i) => i.value_norm).join(", ") || "—";
+
+/** Tags + custom fields editor (PATCH /people/:id; audited server-side). Custom field keys are the same ones used by filters/segments. */
+function Fields({ p, onSaved }: { p: Person; onSaved: () => void }) {
+  const a = useAction();
+  const [tags, setTags] = useState(() => p.tags ?? []); const [tag, setTag] = useState("");
+  const [cf, setCf] = useState<[string, string][]>(() => Object.entries(p.custom_fields ?? {}).map(([k, v]) => [k, String(v)]));
+  const addTag = () => { const t = tag.trim(); if (t && !tags.includes(t) && tags.length < 50) setTags([...tags, t]); setTag(""); };
+  const save = () => a.run(() => ttcFetch(`/people/${p.id}`, { method: "PATCH", body: { tags, custom_fields: Object.fromEntries(cf.filter(([k]) => /^[A-Za-z0-9_]{1,40}$/.test(k.trim())).map(([k, v]) => [k.trim(), v])) } }), "Saved").then((ok) => ok && onSaved());
+  return (
+    <Card title="Tags & custom fields">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded-full bg-[var(--t-field)] px-2 py-1 text-xs">{t}<button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags(tags.filter((x) => x !== t))}>✕</button></span>)}
+        <input aria-label="Add tag" className="ttc-input !w-32 !py-1" placeholder="Add tag" maxLength={40} value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(); } }} />
+      </div>
+      {cf.map(([k, v], i) => (
+        <div key={i} className="mb-2 flex gap-2">
+          <input aria-label="Field name" className="ttc-input !w-36" placeholder="field_name" maxLength={40} value={k} onChange={(e) => setCf(cf.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
+          <input aria-label="Field value" className="ttc-input" maxLength={200} value={v} onChange={(e) => setCf(cf.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
+          <button type="button" className="ttc-btn sm" aria-label="Remove field" onClick={() => setCf(cf.filter((_, j) => j !== i))}>✕</button>
+        </div>))}
+      <div className="flex gap-2"><button type="button" className="ttc-btn sm" onClick={() => setCf([...cf, ["", ""]])}>+ Custom field</button><button type="button" className="ttc-btn sm primary" disabled={a.busy} onClick={save}>Save</button></div>
+      <Toast msg={a.msg} />
+    </Card>
+  );
+}
 
 function Profile({ id }: { id: string }) {
   const d = useTtc<Detail>(`/people/${id}`);
@@ -27,6 +52,7 @@ function Profile({ id }: { id: string }) {
     <div className="space-y-5 text-sm">
       <div><p className="text-xl font-bold">{p.display_name ?? "Unnamed"}</p>
         <p className="mt-1 text-xs text-[var(--t-muted)]">TradingView: {ids(p, "tradingview")} · Phone: {ids(p, "whatsapp")} · Email: {ids(p, "email")}</p></div>
+      <Fields key={p.id + (p.tags ?? []).join()} p={p} onSaved={d.reload} />
       <Card title="Trials & access">
         {d.data!.trials.length ? d.data!.trials.map((t) => <p key={t.id} className="flex gap-2 py-1"><Badge status={t.access_status} /> ends {t.end_date ?? "—"}</p>) : <Empty title="No trials" />}
         {d.data!.access.map((g) => <p key={g.id} className="flex gap-2 py-1">Access {g.product}: <Badge status={g.status} /></p>)}

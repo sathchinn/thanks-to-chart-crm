@@ -8,7 +8,7 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
   const sp = new URL(req.url).searchParams
   const { limit, offset } = pageParams(sp)
   let q = ctx.supabase.from('ttc_action_item').select('*', { count: 'exact' }).eq('account_id', ctx.accountId)
-    .order('priority', { ascending: false }).order('created_at').range(offset, offset + limit - 1)
+    .order('priority_rank', { ascending: false }).order('created_at').range(offset, offset + limit - 1)
   const st = sp.get('status') ?? 'open'
   q = st === 'all' ? q : q.eq('status', oneOf(st, 'status', STATUSES))
   if (sp.has('type')) q = q.eq('type', oneOf(sp.get('type'), 'type', TYPES))

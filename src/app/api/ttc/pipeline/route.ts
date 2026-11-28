@@ -63,7 +63,7 @@ export const POST = ttcRoute('agent', async (req, ctx) => {
   const value = Number(b.value ?? 0)
   if (!Number.isFinite(value) || value < 0 || value > 1e9) return errorJson('invalid_request', 'value must be a non-negative number', 400)
   const { data, error } = await db.from('deals').insert({
-    account_id: ctx.accountId, user_id: ctx.userId, pipeline_id: pipelineId, stage_id: st!.id, contact_id: contactId, conversation_id: conversationId,
+    account_id: ctx.accountId, user_id: ctx.userId, is_ttc: true, pipeline_id: pipelineId, stage_id: st!.id, contact_id: contactId, conversation_id: conversationId,
     title: optStr(b.title, 'title', 200) ?? (contact.name as string | null) ?? 'New deal', value, currency: optStr(b.currency, 'currency', 3)?.toUpperCase() ?? 'INR',
   }).select('id').single()
   if (error) return error.code === '23505' ? errorJson('conflict', 'An open deal already exists for this contact', 409) : errorJson('database_error', 'Could not create deal', 500)

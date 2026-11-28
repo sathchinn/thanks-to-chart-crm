@@ -50,3 +50,22 @@ export async function exprFromRaw(raw: string | null, fields: FieldMap, db: Supa
   }
   return buildExpr(g, fields, resolver, personCol)
 }
+
+/** Contact ids of a saved person-level segment (people → linked contacts), paged. RLS-scoped client OK. */
+export async function segmentContactIds(db: SupabaseClient, segmentId: string): Promise<Set<string>> {
+  const { data: seg, error } = await db.from('ttc_saved_filter').select('account_id, definition').eq('id', segmentId).maybeSingle()
+  if (error) throw new Error(`Failed to load segment: ${error.message}`)
+  if (!seg) throw new Error('Segment not found')
+  const accountId = seg.account_id as string
+  const expr = await exprFromRaw(JSON.stringify(seg.definition), {}, db, accountId, 'person_id')
+  const out = new Set<string>()
+  for (let from = 0; ; from += 1000) {
+    let q = db.from('ttc_contact_person').select('contact_id').eq('account_id', accountId).order('contact_id').range(from, from + 999)
+    if (expr) q = q.or(expr)
+    const { data, error: e } = await q
+    if (e) throw new Error(`Failed to resolve segment: ${e.message}`)
+    for (const r of data ?? []) out.add(r.contact_id as string)
+    if ((data?.length ?? 0) < 1000) break
+  }
+  return out
+}

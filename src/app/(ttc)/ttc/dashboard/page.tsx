@@ -60,7 +60,7 @@ export default function Dashboard() {
         <Kpi loading={l} v={d?.failedMessages} label="Failed Messages" note={rl} href="/ttc/inbox" />
         <Kpi loading={l} v={d?.accessRemoved} label="Access Removed" note="Revoked or expired" href="/ttc/trials?status=revoked" />
         <Kpi loading={l} v={d?.duplicates} label="Duplicate Reviews" note="Open" href="/ttc/people" />
-        <Kpi loading={l} v={d?.openTasks} label="Pending Tasks" note="Open action items" href="/ttc/dashboard" />
+        <Kpi loading={l} v={d?.openTasks} label="Pending Tasks" note="Open action items" href="/ttc/action-queue" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <Card title="Pending actions">
@@ -74,9 +74,9 @@ export default function Dashboard() {
                   </li>))}
               </ul>)}
         </Card>
-        <Card title="Pending Tasks">
-          <p className="mb-3 text-sm text-[var(--t-muted)]">Action Queue UI is not part of this build; items are listed at left.</p>
-          <Link href="/ttc/trials" className="ttc-btn primary">Review trials</Link>
+        <Card title="Action Queue">
+          <p className="mb-3 text-sm text-[var(--t-muted)]">Approvals, duplicates, access steps and payment reconciliation.</p>
+          <Link href="/ttc/action-queue" className="ttc-btn primary">Open Action Queue</Link>
         </Card>
       </div>
     </>

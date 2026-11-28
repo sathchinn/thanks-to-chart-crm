@@ -10,6 +10,7 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
   let q = ctx.supabase.from('ttc_access_grant').select('*', { count: 'exact' }).eq('account_id', ctx.accountId).order('created_at', { ascending: false }).range(offset, offset + limit - 1)
   if (sp.has('status')) q = q.eq('status', oneOf(sp.get('status'), 'status', STATUSES))
   if (sp.has('person_id')) q = q.eq('person_id', uuid(sp.get('person_id'), 'person_id'))
+  if (sp.has('source_id')) q = q.eq('source_id', uuid(sp.get('source_id'), 'source_id'))
   const { data, count, error } = await q
   if (error) throw new Error('database_error')
   return NextResponse.json({ data, page: { limit, offset, total: count ?? 0 } })
