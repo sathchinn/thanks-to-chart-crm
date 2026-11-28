@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { isEmojiOnly } from '@/lib/inbound/emoji'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
@@ -808,7 +809,7 @@ async function processMessage(
   // the account has enabled it. Awaited inside `after()` (same reason as
   // the webhook dispatch below); `dispatchInboundToAiReply` owns its
   // eligibility gates + try/catch and never throws.
-  if (!contentConsumed && !interactiveReplyId && inboundText.trim()) {
+  if (!contentConsumed && !interactiveReplyId && inboundText.trim() && !isEmojiOnly(inboundText)) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,

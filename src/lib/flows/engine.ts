@@ -41,6 +41,7 @@ import {
   engineSendText,
 } from "./meta-send";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
+import { isEmojiOnly } from "../inbound/emoji";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
 import { checkRunTimeout, markRunTimedOut, type RunTimeoutCheck } from "./timeout";
@@ -1187,6 +1188,16 @@ async function handleReplyForActiveRun(
       flow_run_id: run.id,
       outcome: outcome.outcome,
     };
+  }
+
+  // Emoji-only text (👍 😊 …) is a courtesy reply, not an invalid answer:
+  // keep the run waiting, don't burn a reprompt or hand off.
+  if (message.kind === "text" && isEmojiOnly(message.text)) {
+    await logEvent(db, run.id, "fallback_fired", run.current_node_key, {
+      action: "ignore_emoji",
+      reprompt_count: run.reprompt_count,
+    });
+    return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
   }
 
   // No match → fallback. Apply the policy.
