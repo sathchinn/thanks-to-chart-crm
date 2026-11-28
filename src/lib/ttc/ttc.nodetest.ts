@@ -25,13 +25,13 @@ test('config validation rejects bad configs', () => {
   assert.equal(parseTtcActionConfig({ action: 'lookup_person', next_node_key: 'n' }).result_var, 'ttc_result')
 })
 
-function db(contacts: Record<string, { account_id: string; phone: string }>, rpcResult: any) {
-  const calls: any[] = []
-  return { calls, from: () => { const q: any = { f: {} }
+function db(contacts: Record<string, { account_id: string; phone: string }>, rpcResult: unknown) {
+  const calls: { name: string; args: Record<string, unknown> }[] = []
+  return { calls, from: () => { const q: { f: Record<string, string>; select(): typeof q; eq(c: string, v: string): typeof q; maybeSingle(): Promise<unknown> } = { f: {}, select: () => q, eq: () => q, maybeSingle: async () => null }
       q.select = () => q; q.eq = (c: string, v: string) => { q.f[c] = v; return q }
       q.maybeSingle = async () => { const c = contacts[q.f.id]; return { data: c && c.account_id === q.f.account_id ? { id: q.f.id, phone: c.phone } : null, error: null } }
       return q },
-    rpc: async (name: string, args: any) => { calls.push({ name, args }); return { data: rpcResult, error: null } } }
+    rpc: async (name: string, args: Record<string, unknown>) => { calls.push({ name, args }); return { data: rpcResult, error: null } } }
 }
 const ctx = { accountId: 'A', contactId: 'c1', runId: 'run1', nodeKey: 'n1', vars: { tv: '@Foo' } }
 

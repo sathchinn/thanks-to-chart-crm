@@ -22,7 +22,7 @@ function memStore(): LedgerStore & { rows: Map<string, IntentRow> } {
   }
 }
 const intent: NewIntent = { idempotency_key: intentKey({ accountId: 'a', scope: 'flow_run', scopeId: 'r1', step: 'n1#0' }), account_id: 'a', conversation_id: 'c', contact_id: 'k', kind: 'session', payload: {} }
-const shape = (e: any) => ({ httpStatus: e.httpStatus ?? null, timeout: e.name === 'TimeoutError', network: e instanceof TypeError, message: e.message })
+const shape = (err: unknown) => { const e = err as Error & { httpStatus?: number }; return { httpStatus: e.httpStatus ?? null, timeout: e.name === 'TimeoutError', network: e instanceof TypeError, message: e.message } }
 
 test('accepted send is recorded; replaying the same logical send does NOT call Meta again', async () => {
   const s = memStore(); let calls = 0
@@ -38,7 +38,7 @@ test('definite rejection (4xx) is retryable up to the bound, then stops', async 
   for (let i = 0; i < 5; i++) await sendOnce(s, intent, send, shape)
   assert.equal(calls, 3)
   const last = await sendOnce(s, intent, send, shape)
-  assert.equal(last.status, 'rejected'); assert.equal((last as any).retryable, false)
+  assert.equal(last.status, 'rejected'); assert.equal((last as { retryable?: boolean }).retryable, false)
 })
 
 test('timeout / network / 5xx => uncertain and is NEVER auto-resent', async () => {
@@ -67,7 +67,7 @@ test('two concurrent workers: exactly one calls Meta', async () => {
 
 test('classifyFailure: 429 definite, 4xx definite, unknown uncertain', () => {
   assert.equal(classifyFailure({ httpStatus: 429 }), 'rejected')
-  assert.equal(classifyFailure({ httpStatus: 131047 as any }), 'uncertain')
+  assert.equal(classifyFailure({ httpStatus: 131047 as unknown as number }), 'uncertain')
   assert.equal(classifyFailure({}), 'uncertain')
 })
 
@@ -91,5 +91,5 @@ test('send policy: 24h window, template allowed outside, opt-out blocks everythi
 test('opt-out keyword classification is whole-message only', () => {
   for (const t of ['STOP', ' stop ', 'Unsubscribe', 'opt out', 'Stop.']) assert.equal(classifyOptOutText(t), 'stop')
   for (const t of ['START', 'subscribe']) assert.equal(classifyOptOutText(t), 'start')
-  for (const t of ["please don't stop the trial", 'stop sending me tradingview tips please thanks a lot', '', null, 'hello']) assert.equal(classifyOptOutText(t as any), null)
+  for (const t of ["please don't stop the trial", 'stop sending me tradingview tips please thanks a lot', '', null, 'hello']) assert.equal(classifyOptOutText(t as unknown as string), null)
 })

@@ -42,13 +42,16 @@ test('garbage payloads yield no events and do not throw', () => {
   }
 })
 
+type BodyValue = { messages: { id: string }[]; contacts: { wa_id: string }[]; metadata: { phone_number_id: string }; statuses: unknown[] }
+type Body = { entry: { changes: { value: BodyValue }[] }[] }
+
 test('buildProcessingBody rebuilds a single-item body the processor understands', () => {
   const ev = splitWebhookPayload(payload).find((e) => e.event_key === 'msg:wamid.1')!
-  const body = buildProcessingBody(ev) as any
+  const body = buildProcessingBody(ev) as unknown as Body
   const v = body.entry[0].changes[0].value
   assert.equal(v.messages.length, 1); assert.equal(v.messages[0].id, 'wamid.1')
   assert.equal(v.contacts[0].wa_id, '911'); assert.equal(v.metadata.phone_number_id, 'PN1')
-  const st = buildProcessingBody(splitWebhookPayload(payload).find((e) => e.kind === 'status')!) as any
+  const st = buildProcessingBody(splitWebhookPayload(payload).find((e) => e.kind === 'status')!) as unknown as Body
   assert.equal(st.entry[0].changes[0].value.statuses.length, 1)
   assert.equal(st.entry[0].changes[0].value.messages, undefined)
 })
@@ -67,11 +70,17 @@ test('error summary redacts tokens and phone numbers', () => {
 })
 
 // ---- in-memory fake of the claim RPC + table, mirroring SQL semantics ----
-function fakeDb(rows: any[]) {
+interface Row { id: string; status: string; attempts: number; claimed_until: number; next_attempt_at: number; [k: string]: unknown }
+interface Filter {
+  patch: Record<string, unknown>; conds: [string, unknown][]
+  update(p: Record<string, unknown>): Filter; eq(c: string, v: unknown): Filter
+  select(): Promise<{ data: { id: string }[]; error: null }>
+}
+function fakeDb(rows: Row[]) {
   let now = 1_000_000
   const api = {
     clock: () => now, advance(ms: number) { now += ms }, rows,
-    rpc: async (_n: string, a: any) => {
+    rpc: async (_n: string, a: { p_max_attempts: number; p_limit: number; p_lease_seconds: number }) => {
       for (const r of rows) if (r.status === 'running' && r.claimed_until < now && r.attempts >= a.p_max_attempts) r.status = 'dead'
       const picked = rows.filter((r) => (r.status === 'pending' && r.next_attempt_at <= now) ||
         (r.status === 'running' && r.claimed_until < now && r.attempts < a.p_max_attempts)).slice(0, a.p_limit)
@@ -79,13 +88,15 @@ function fakeDb(rows: any[]) {
       return { data: picked.map((r) => ({ ...r })), error: null }
     },
     from: () => {
-      const f: any = { patch: null, conds: [] as [string, any][] }
-      f.update = (p: any) => { f.patch = p; return f }
-      f.eq = (c: string, v: any) => { f.conds.push([c, v]); return f }
-      f.select = async () => {
-        const hit = rows.filter((r) => f.conds.every(([c, v]: [string, any]) => r[c] === v))
-        for (const r of hit) Object.assign(r, f.patch, f.patch.next_attempt_at ? { next_attempt_at: Date.parse(f.patch.next_attempt_at) } : {})
+      const f: Filter = {
+        patch: {}, conds: [],
+        update(p) { f.patch = p; return f },
+        eq(c, v) { f.conds.push([c, v]); return f },
+        async select() {
+        const hit = rows.filter((r) => f.conds.every(([c, v]) => r[c] === v))
+        for (const r of hit) Object.assign(r, f.patch, f.patch.next_attempt_at ? { next_attempt_at: Date.parse(String(f.patch.next_attempt_at)) } : {})
         return { data: hit.map((r) => ({ id: r.id })), error: null }
+        },
       }
       return f
     },

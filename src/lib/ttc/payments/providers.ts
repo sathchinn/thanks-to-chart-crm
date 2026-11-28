@@ -63,7 +63,7 @@ export function normalizeRazorpay(eventId: string | null, body: J): NormalizedEv
   const base: NormalizedEvent = {
     eventId: id, eventType: type, kind: 'ignored', paymentRef: typeof notes.ttc_payment_id === 'string' ? notes.ttc_payment_id : null,
     providerOrderId: pay?.order_id ?? link?.order_id ?? null, providerPaymentId: pay?.id ?? null,
-    amountMinor: Number.isInteger(pay?.amount) ? pay.amount : null, currency: pay?.currency ?? null,
+    amountMinor: Number.isInteger(pay?.amount) ? (pay?.amount as number) : null, currency: pay?.currency ?? null,
     refundId: null, refundMinor: null,
   }
   if (type === 'payment.captured' || type === 'payment_link.paid' || type === 'order.paid') return { ...base, kind: 'paid' }

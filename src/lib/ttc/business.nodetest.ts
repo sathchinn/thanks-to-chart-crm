@@ -5,7 +5,7 @@ import {
   verifyRazorpaySignature, verifyStripeSignature, normalizeRazorpay, normalizeStripe, redactPayload,
   createPaymentLink, PaymentsDisabledError,
 } from './payments/providers.ts'
-import { dispatchOutboxRow, renderBody, type NotifyDeps, type OutboxRow } from './notify-core.ts'
+import { dispatchOutboxRow, renderBody, type NotifyConfig, type NotifyDeps, type OutboxRow, type SendBase } from './notify-core.ts'
 import { SendBlockedError, SendUncertainError } from '../outbound/transport-core.ts'
 import { httpStatusFor } from './status.ts'
 import { oneOf, int, dateOnly, uuid, ValidationError, stripControl } from './validate.ts'
@@ -50,7 +50,7 @@ test('stripe: unpaid completed checkout is NOT paid; browser success is irreleva
 
 test('redaction drops customer/card fields', () => {
   const r = redactPayload('razorpay', { event: 'payment.captured', payload: { payment: { entity: { id: 'p', email: 'a@b.c', contact: '+91', card: { last4: '1111' }, amount: 1 } } } })
-  assert.deepEqual(Object.keys((r as any).payment).sort(), ['amount', 'id'])
+  assert.deepEqual(Object.keys((r as { payment: Record<string, unknown> }).payment).sort(), ['amount', 'id'])
   const s = redactPayload('stripe', { id: 'e', type: 't', data: { object: { id: 'o', customer_details: { email: 'x' }, amount: 1 } } })
   assert.equal(JSON.stringify(s).includes('customer_details'), false)
 })
@@ -68,8 +68,8 @@ test('live keys and missing credentials are refused; no network call is made', a
 })
 
 const row = (o: Partial<OutboxRow> = {}): OutboxRow => ({ id: 'o1', account_id: 'a', event_type: 'trial_approved', contact_id: 'c', subject_type: 'trial', subject_id: 't', payload: { name: 'Sam' }, idempotency_key: 'k', attempts: 0, ...o })
-const deps = (over: Partial<NotifyDeps> & { cfg?: any } = {}) => {
-  const calls: any[] = []
+const deps = (over: Partial<NotifyDeps> & { cfg?: Partial<NotifyConfig> | null } = {}) => {
+  const calls: [string, SendBase & { text?: string; params?: string[] }][] = []
   const d: NotifyDeps = {
     loadConfig: async () => over.cfg === undefined ? { enabled: true, template_name: null, language: 'en', body_text: 'Hi {{name}}', param_keys: [] } : over.cfg,
     resolveConversation: async () => ({ conversationId: 'cv', ownerUserId: 'u' }),
