@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server'
+import { filterExpr } from '@/lib/ttc/filters-db'
+import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute, resultJson } from '@/lib/ttc/route'
 import { rpc } from '@/lib/ttc/rpc'
 import { isoDate, jsonBody, oneOf, optStr, optUuid, pageParams, str } from '@/lib/ttc/validate'
 
 const STATUSES = ['pending', 'confirmed', 'cancelled', 'completed', 'no_show'] as const
+const FIELDS: FieldMap = {
+  status: { type: 'enum', col: 'status', values: STATUSES },
+  source: { type: 'enum', col: 'source', values: ['admin', 'whatsapp', 'wordpress', 'api'] },
+  type_id: { type: 'uuid', col: 'type_id' },
+  starts_at: { type: 'date', col: 'starts_at' },
+}
 // Calendar feed: GET ?from=ISO&to=ISO&status=&person_id=  (viewer+, RLS-scoped)
 export const GET = ttcRoute('viewer', async (req, ctx) => {
   const sp = new URL(req.url).searchParams
@@ -14,6 +22,7 @@ export const GET = ttcRoute('viewer', async (req, ctx) => {
   if (sp.has('to')) q = q.lt('starts_at', isoDate(sp.get('to'), 'to'))
   if (sp.has('status')) q = q.eq('status', oneOf(sp.get('status'), 'status', STATUSES))
   if (sp.has('person_id')) q = q.eq('person_id', optUuid(sp.get('person_id'), 'person_id') as string)
+  { const fx = await filterExpr(sp, FIELDS, ctx.supabase, ctx.accountId); if (fx) q = q.or(fx) }
   const { data, count, error } = await q
   if (error) throw new Error('database_error')
   return NextResponse.json({ data, page: { limit, offset, total: count ?? 0 } })

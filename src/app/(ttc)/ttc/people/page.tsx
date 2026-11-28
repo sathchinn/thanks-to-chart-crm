@@ -1,4 +1,5 @@
 "use client";
+import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useEffect, useState } from "react";
 import { ttcFetch, useAction, useTtc } from "@/components/ttc/api";
 import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, Toast, Unavailable, fmtDate } from "@/components/ttc/ui";
@@ -81,13 +82,16 @@ function Duplicates({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+const FILTER_FIELDS: FieldDef[] = [{ key: "person.created_at", label: "Added on", type: "date" }];
 export default function People() {
+  const [fq, setFq] = useState("");
   const [q, setQ] = useState(""); const [dq, setDq] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
   useEffect(() => { const t = setTimeout(() => { setDq(q.trim()); setOffset(0); }, 300); return () => clearTimeout(t); }, [q]);
-  const list = useTtc<Person[]>(`/people?limit=25&offset=${offset}${dq ? `&q=${encodeURIComponent(dq)}` : ""}`);
+  const list = useTtc<Person[]>(`/people?limit=25&offset=${offset}${dq ? `&q=${encodeURIComponent(dq)}` : ""}${fq}`);
   return (
     <>
       <PageHead title="People"><input aria-label="Search people" className="ttc-input !w-64" placeholder="Search username, phone, email" value={q} onChange={(e) => setQ(e.target.value)} /></PageHead>
+      <FilterBar module="people" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title={dq ? "No matches" : "No people yet"} hint="People are created from contacts and trial requests." /> : (
         <>
           <Table head={["Name", "TradingView", "Phone", "Email", "Added"]}>

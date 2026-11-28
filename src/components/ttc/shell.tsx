@@ -4,12 +4,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { useTtc } from "./api";
+import { AlertBell } from "./alerts";
 import "./ttc.css";
 
 // Nav mirrors Figma "Navigation" instance (7:615), limited to screens with a Phase 3 backend.
 export const NAV = [
   ["/ttc/dashboard", "Dashboard"], ["/ttc/inbox", "Inbox"], ["/ttc/flow-builder", "Flow Builder"], ["/ttc/automation-builder", "Automation Builder"],
-  ["/ttc/people", "People"], ["/ttc/trials", "Trials"], ["/ttc/bookings", "Bookings"], ["/ttc/payments", "Payments"], ["/ttc/settings", "Settings"],
+  ["/ttc/people", "People"], ["/ttc/pipeline", "Pipeline"], ["/ttc/trials", "Trials"], ["/ttc/bookings", "Bookings"], ["/ttc/payments", "Payments"], ["/ttc/notifications", "Notifications"], ["/ttc/settings", "Settings"],
 ] as const;
 
 function Inner({ children }: { children: ReactNode }) {
@@ -48,7 +49,7 @@ function Inner({ children }: { children: ReactNode }) {
           <button className="ttc-btn sm lg:hidden" aria-label="Menu" onClick={() => setOpen((o) => !o)}>☰</button>
           <span className="text-[var(--t-muted)]">{here}</span>
           <span className="hidden text-[var(--t-muted)] md:inline">Search customers, conversations, orders…</span>
-          <span className="ml-auto font-semibold">TTC workspace</span>
+          <span className="ml-auto" /><AlertBell /><span className="font-semibold">TTC workspace</span>
           <span className="hidden text-[11px] text-[var(--t-muted)] sm:inline">{accountRole}</span>
           <Link href="/dashboard" className="text-[11px] text-[var(--t-muted)] underline">Legacy app</Link>
         </header>

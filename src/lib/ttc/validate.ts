@@ -36,8 +36,8 @@ export function int(v: unknown, name: string, min: number, max: number): number 
   if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > max) throw new ValidationError(`${name} must be an integer ${min}..${max}`)
   return n
 }
-export function pageParams(sp: URLSearchParams): { limit: number; offset: number } {
-  const limit = sp.has('limit') ? int(sp.get('limit'), 'limit', 1, 100) : 25
+export function pageParams(sp: URLSearchParams, defaultLimit = 25): { limit: number; offset: number } {
+  const limit = sp.has('limit') ? int(sp.get('limit'), 'limit', 1, 100) : defaultLimit
   const offset = sp.has('offset') ? int(sp.get('offset'), 'offset', 0, 100000) : 0
   return { limit, offset }
 }

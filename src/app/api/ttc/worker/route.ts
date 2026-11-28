@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { drainOutbox } from '@/lib/ttc/notify'
+import { autoStageAccount } from '@/lib/ttc/pipeline'
 
 export const maxDuration = 60
 function authorized(request: Request): boolean {
@@ -20,7 +21,11 @@ export async function GET(request: Request) {
     const sweep = await db.rpc('ttc_payment_reconcile_sweep', { p_account_id: null, p_stale_hours: 24 })
     if (trials.error || sweep.error) throw new Error('maintenance failed')
     const outbox = await drainOutbox(25)
-    return NextResponse.json({ ok: true, trials: trials.data, payment_sweep_items: sweep.data, outbox })
+    // Hybrid pipeline: automatic stage moves from verified events (SQL enforces locks / forward-only).
+    const { data: pls } = await db.from('pipelines').select('account_id').eq('is_ttc', true).limit(50)
+    let staged = 0
+    for (const p of pls ?? []) staged += (await autoStageAccount(db, p.account_id as string, 100)).moved
+    return NextResponse.json({ ok: true, trials: trials.data, payment_sweep_items: sweep.data, outbox, pipeline_moves: staged })
   } catch (e) {
     console.error('[ttc-worker] failed:', (e as Error).message)
     return NextResponse.json({ ok: false, error: 'worker failed' }, { status: 500 })

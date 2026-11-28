@@ -1,4 +1,5 @@
 "use client";
+import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useState } from "react";
 import { useTtc } from "@/components/ttc/api";
 import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, fmtDate, fmtMoney } from "@/components/ttc/ui";
@@ -24,9 +25,18 @@ function Detail({ id }: { id: string }) {
   );
 }
 
+const FILTER_FIELDS: FieldDef[] = [
+  { key: "status", label: "Status", type: "enum", options: STATUSES.filter(Boolean) },
+  { key: "provider", label: "Provider", type: "enum", options: ["razorpay", "stripe"] },
+  { key: "currency", label: "Currency", type: "text" },
+  { key: "amount", label: "Amount (minor units, e.g. paise)", type: "number" },
+  { key: "paid_at", label: "Paid on", type: "date" },
+  { key: "created_at", label: "Created on", type: "date" },
+];
 export default function Payments() {
-  const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
-  const list = useTtc<Pay[]>(`/payments?limit=25&offset=${offset}${status ? `&status=${status}` : ""}`);
+  const [fq, setFq] = useState("");
+  const [status, setStatus] = useState(() => { const s = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("status") ?? ""; return STATUSES.includes(s) ? s : ""; }); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
+  const list = useTtc<Pay[]>(`/payments?limit=25&offset=${offset}${status ? `&status=${status}` : ""}${fq}`);
   const settings = useTtc<{ payments_enabled?: boolean; payment_mode?: string } | null>("/settings");
   const recon = useTtc<Recon[]>("/action-queue?status=open&type=payment_reconciliation&limit=10");
   return (
@@ -36,6 +46,7 @@ export default function Payments() {
       </PageHead>
       <div className="mb-4 rounded-xl bg-amber-50 p-3 text-xs">Test mode only: live payments are disabled at the database level. Payment status changes only via verified provider webhooks. Providers: Razorpay, Stripe.
         {settings.data && <b className="ml-2">Payments {settings.data.payments_enabled ? "enabled" : "disabled"} · mode {settings.data.payment_mode ?? "test"}</b>}</div>
+      <FilterBar module="payments" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No payments" /> : (
         <>
           <Table head={["Created", "Provider", "Amount", "Status", "Refunded", "Reference"]}>

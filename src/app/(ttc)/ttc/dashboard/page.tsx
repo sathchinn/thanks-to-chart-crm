@@ -7,39 +7,33 @@ import { Badge, Card, Empty, ErrorBox, PageHead, fmtDate } from "@/components/tt
 type Item = { id: string; title: string; type: string; status: string; priority: string; due_at: string | null; created_at: string };
 const RANGES = { today: ["Today", 1], "7d": ["Last 7 days", 7], "30d": ["Last 30 days", 30] } as const;
 
-function Kpi({ label, q, note }: { label: string; q: { page?: { total: number }; loading: boolean; error?: { status: number } }; note: string }) {
-  const v = q.error ? (q.error.status === 403 ? "Restricted" : "Error") : q.loading ? "…" : String(q.page?.total ?? 0);
+type Metrics = Record<"people" | "newInRange" | "pendingTrials" | "activeTrials" | "expiringTrials" | "bookings" | "unreadChats" | "failedMessages" | "accessRemoved" | "duplicates" | "openTasks" | "paidPayments" | "paidSubscribers", number | null>;
+
+function Kpi({ label, v, note, href, loading }: { label: string; v: number | null | undefined; note: string; href: string; loading: boolean }) {
+  const text = loading ? "…" : v == null ? "Restricted" : String(v);
   return (
-    <div className="ttc-card p-5">
+    <Link href={href} className="ttc-card block p-5 transition hover:shadow-md focus-visible:outline focus-visible:outline-2">
       <p className="text-[13px] text-[var(--t-muted)]">{label}</p>
-      <p className="my-2 text-[26px] font-bold">{v}</p>
+      <p className="my-2 text-[26px] font-bold">{text}</p>
       <p className="text-[11px] text-[var(--t-muted)]">{note}</p>
-    </div>
+    </Link>
   );
 }
-function NotTracked({ label, why }: { label: string; why: string }) {
-  return (
-    <div className="ttc-card p-5">
-      <p className="text-[13px] text-[var(--t-muted)]">{label}</p>
-      <p className="my-2 text-[18px] font-semibold text-[var(--t-muted)]">Not tracked yet</p>
-      <p className="text-[11px] text-[var(--t-muted)]">{why}</p>
-    </div>
-  );
+
+const IST_MS = 5.5 * 36e5;
+/** Start of the IST calendar day `daysBack` days ago, as an ISO instant. */
+function istStart(nowMs: number, daysBack: number) {
+  const d = new Date(nowMs + IST_MS - daysBack * 864e5).toISOString().slice(0, 10);
+  return new Date(`${d}T00:00:00+05:30`).toISOString();
 }
 
 export default function Dashboard() {
   const [range, setRange] = useState<keyof typeof RANGES>("7d");
   const [now] = useState(() => Date.now());
-  const { from, to } = useMemo(() => {
-    return { from: new Date(now - (RANGES[range][1] - 1) * 864e5).toISOString().slice(0, 10) + "T00:00:00.000Z", to: new Date(now + 864e5).toISOString() };
-  }, [range, now]);
-  const people = useTtc("/people?limit=1");
+  const { from, to } = useMemo(() => ({ from: istStart(now, RANGES[range][1] - 1), to: new Date(now + 864e5).toISOString() }), [range, now]);
+  const m = useTtc<Metrics>(`/metrics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const tasks = useTtc<Item[]>("/action-queue?status=open&limit=5");
-  const pend = useTtc("/trials?status=pending&limit=1");
-  const active = useTtc("/trials?status=active&limit=1");
-  const bookings = useTtc(`/bookings?from=${from}&to=${to}&limit=1`);
-  const dupes = useTtc("/duplicates?limit=1");
-  const paid = useTtc("/payments?status=paid&limit=1");
+  const d = m.data, l = m.loading, rl = RANGES[range][0];
   return (
     <>
       <PageHead title="Dashboard">
@@ -50,19 +44,23 @@ export default function Dashboard() {
       <div className="mb-5 rounded-2xl bg-[var(--t-primary)] p-7 text-white">
         <p className="text-[10px] uppercase tracking-wider opacity-80">Your workspace, in focus</p>
         <p className="my-2 text-2xl font-bold">Every conversation. Every next step.</p>
-        <p className="text-xs opacity-90">Live counts from your TTC data. Date range applies to bookings only; other counts are all-time.</p>
+        <p className="text-xs opacity-90">Live database counts (Asia/Kolkata). The date range applies to New, Bookings, Failed Messages and Payments; the rest are current totals.</p>
       </div>
+      {m.error && <ErrorBox error={m.error} onRetry={m.reload} />}
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi label="Pending Tasks" q={tasks} note="Open action items" />
-        <Kpi label="People" q={people} note="Active people" />
-        <Kpi label="Pending Trials" q={pend} note="Awaiting review" />
-        <Kpi label="Active Trials" q={active} note="Access confirmed" />
-        <Kpi label="Bookings" q={bookings} note={RANGES[range][0]} />
-        <Kpi label="Duplicate Reviews" q={dupes} note="Open" />
-        <Kpi label="Paid Payments" q={paid} note="Test mode · admin only" />
-        <NotTracked label="Unread Chats" why="No TTC API; see Inbox" />
-        <NotTracked label="Failed Messages" why="No TTC API yet" />
-        <NotTracked label="Expiring Trials" why="No expiry-window API yet" />
+        <Kpi loading={l} v={d?.people} label="People" note="Active people" href="/ttc/people" />
+        <Kpi loading={l} v={d?.newInRange} label="New" note={rl} href="/ttc/people" />
+        <Kpi loading={l} v={d?.activeTrials} label="Active Trials" note="Access confirmed" href="/ttc/trials?status=active" />
+        <Kpi loading={l} v={d?.pendingTrials} label="Pending Trials" note="Awaiting review" href="/ttc/trials?status=pending" />
+        <Kpi loading={l} v={d?.expiringTrials} label="Expiring Trials" note="Within 3 days" href="/ttc/trials?status=active&expiring=3" />
+        <Kpi loading={l} v={d?.bookings} label="Bookings" note={rl} href="/ttc/bookings" />
+        <Kpi loading={l} v={d?.paidPayments} label="Payments" note={`Paid · ${rl} · test mode`} href="/ttc/payments?status=paid" />
+        <Kpi loading={l} v={d?.paidSubscribers} label="Paid Subscribers" note="People with a paid payment" href="/ttc/payments?status=paid" />
+        <Kpi loading={l} v={d?.unreadChats} label="Unread Chats" note="Conversations awaiting reply" href="/ttc/inbox" />
+        <Kpi loading={l} v={d?.failedMessages} label="Failed Messages" note={rl} href="/ttc/inbox" />
+        <Kpi loading={l} v={d?.accessRemoved} label="Access Removed" note="Revoked or expired" href="/ttc/trials?status=revoked" />
+        <Kpi loading={l} v={d?.duplicates} label="Duplicate Reviews" note="Open" href="/ttc/people" />
+        <Kpi loading={l} v={d?.openTasks} label="Pending Tasks" note="Open action items" href="/ttc/dashboard" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <Card title="Pending actions">

@@ -1,4 +1,5 @@
 "use client";
+import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useMemo, useState } from "react";
 import { ttcFetch, useAction, useTtc, useTz } from "@/components/ttc/api";
 import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, Toast, fmtDate } from "@/components/ttc/ui";
@@ -71,13 +72,19 @@ function NewBooking({ types, tz, onDone }: { types: Types["types"]; tz: string; 
   );
 }
 
+const FILTER_FIELDS: FieldDef[] = [
+  { key: "status", label: "Status", type: "enum", options: STATUSES.filter(Boolean) },
+  { key: "source", label: "Source", type: "enum", options: ["admin", "whatsapp", "wordpress", "api"] },
+  { key: "starts_at", label: "Starts", type: "date" },
+];
 export default function Bookings() {
+  const [fq, setFq] = useState("");
   const { accountRole } = useAuth(); const canWrite = accountRole === "owner" || accountRole === "admin" || accountRole === "agent";
   const tz = useTz(); const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
   const [range, setRange] = useState(14);
   const [now] = useState(() => Date.now());
   const { from, to } = useMemo(() => ({ from: new Date(now - 864e5).toISOString(), to: new Date(now + range * 864e5).toISOString() }), [range, now]);
-  const list = useTtc<Booking[]>(`/bookings?limit=25&offset=${offset}&from=${from}&to=${to}${status ? `&status=${status}` : ""}`);
+  const list = useTtc<Booking[]>(`/bookings?limit=25&offset=${offset}&from=${from}&to=${to}${status ? `&status=${status}` : ""}${fq}`);
   const types = useTtc<Types>("/bookings/types");
   const grouped = useMemo(() => { const m = new Map<string, Booking[]>(); (list.data ?? []).forEach((b) => { const k = day(new Date(b.starts_at), tz); m.set(k, [...(m.get(k) ?? []), b]); }); return [...m]; }, [list.data, tz]);
   return (
@@ -86,6 +93,7 @@ export default function Bookings() {
         <select aria-label="Range" className="ttc-input !w-36" value={range} onChange={(e) => { setRange(+e.target.value); setOffset(0); }}><option value={7}>Next 7 days</option><option value={14}>Next 14 days</option><option value={60}>Next 60 days</option></select>
         <select aria-label="Status" className="ttc-input !w-40" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>{STATUSES.map((s) => <option key={s} value={s}>{s ? s.replace("_", " ") : "All statuses"}</option>)}</select>
       </PageHead>
+      <FilterBar module="bookings" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No bookings in this range" /> : (
         <>
           <div className="mb-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">

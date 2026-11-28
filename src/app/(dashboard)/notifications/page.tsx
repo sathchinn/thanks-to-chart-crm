@@ -19,6 +19,8 @@ import { notificationText } from "@/lib/notifications/notification-text";
 // (conversation_assigned) but this keeps future types a one-line add.
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
+  new_customer: UserPlus,
+  trial_requested: Bell,
 };
 
 export default function NotificationsPage() {

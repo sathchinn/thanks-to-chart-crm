@@ -1,4 +1,5 @@
 "use client";
+import { FilterBar, type FieldDef } from "@/components/ttc/filter-bar";
 import { useState } from "react";
 import { ttcFetch, useAction, useTtc } from "@/components/ttc/api";
 import { Badge, Card, Drawer, Empty, ErrorBox, PageHead, Pager, Skeleton, Table, Toast, Unavailable, fmtDate } from "@/components/ttc/ui";
@@ -57,11 +58,20 @@ function Detail({ id, onChanged, admin }: { id: string; onChanged: () => void; a
   );
 }
 
+const FILTER_FIELDS: FieldDef[] = [
+  { key: "status", label: "Status", type: "enum", options: STATUSES.filter(Boolean) },
+  { key: "product", label: "Product", type: "text" },
+  { key: "username", label: "TradingView username", type: "text" },
+  { key: "requested_at", label: "Requested", type: "date" },
+  { key: "expires_at", label: "Expires", type: "date" },
+];
+const urlParam = (k: string) => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(k) ?? "");
 export default function Trials() {
+  const [fq, setFq] = useState(""); const [expiring] = useState(() => urlParam("expiring"));
   const { accountRole } = useAuth();
   const admin = accountRole === "admin" || accountRole === "owner";
-  const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
-  const list = useTtc<Trial[]>(`/trials?limit=25&offset=${offset}${status ? `&status=${status}` : ""}`);
+  const [status, setStatus] = useState(() => (STATUSES.includes(urlParam("status")) ? urlParam("status") : "")); const [offset, setOffset] = useState(0); const [sel, setSel] = useState<string | null>(null);
+  const list = useTtc<Trial[]>(`/trials?limit=25&offset=${offset}${status ? `&status=${status}` : ""}${expiring ? `&expiring=${encodeURIComponent(expiring)}` : ""}${fq}`);
   const settings = useTtc<{ trial_reminder_days?: number } | null>("/settings");
   const reminder = settings.data?.trial_reminder_days ?? 2;
   return (
@@ -71,6 +81,8 @@ export default function Trials() {
           {STATUSES.map((s) => <option key={s} value={s}>{s ? s.replace("_", " ") : "All statuses"}</option>)}
         </select>
       </PageHead>
+      <FilterBar module="trials" fields={FILTER_FIELDS} onChange={(x) => { setFq(x); setOffset(0); }} />
+      {expiring && <p className="mb-3 text-xs text-[var(--t-muted)]">Showing active trials expiring within {expiring} days.</p>}
       {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Skeleton /> : !list.data?.length ? <Empty title="No trials" hint="Trial requests arrive from your intake channel; duplicate and eligibility checks run server-side." /> : (
         <>
           <Table head={["TradingView username", "Status", "Requested", "Ends"]}>

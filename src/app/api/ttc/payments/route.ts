@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { filterExpr } from '@/lib/ttc/filters-db'
+import type { FieldMap } from '@/lib/ttc/filters'
 import { ttcRoute, resultJson, errorJson } from '@/lib/ttc/route'
 import { rpc } from '@/lib/ttc/rpc'
 import { int, jsonBody, oneOf, optStr, optUuid, pageParams, str } from '@/lib/ttc/validate'
@@ -6,6 +8,14 @@ import { createPaymentLink, PaymentsDisabledError } from '@/lib/ttc/payments/pro
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 
 const STATUSES = ['created', 'pending', 'paid', 'failed', 'cancelled', 'refunded', 'partially_refunded'] as const
+const FIELDS: FieldMap = {
+  status: { type: 'enum', col: 'status', values: STATUSES },
+  provider: { type: 'enum', col: 'provider', values: ['razorpay', 'stripe'] },
+  currency: { type: 'text', col: 'currency' },
+  amount: { type: 'number', col: 'amount_minor' },
+  paid_at: { type: 'date', col: 'paid_at' },
+  created_at: { type: 'date', col: 'created_at' },
+}
 // Admin payment visibility (RLS also restricts these tables to admin+).
 export const GET = ttcRoute('admin', async (req, ctx) => {
   const sp = new URL(req.url).searchParams
@@ -14,6 +24,7 @@ export const GET = ttcRoute('admin', async (req, ctx) => {
     .eq('account_id', ctx.accountId).order('created_at', { ascending: false }).range(offset, offset + limit - 1)
   if (sp.has('status')) q = q.eq('status', oneOf(sp.get('status'), 'status', STATUSES))
   if (sp.has('person_id')) q = q.eq('person_id', optUuid(sp.get('person_id'), 'person_id') as string)
+  { const fx = await filterExpr(sp, FIELDS, ctx.supabase, ctx.accountId); if (fx) q = q.or(fx) }
   const { data, count, error } = await q
   if (error) throw new Error('database_error')
   return NextResponse.json({ data, page: { limit, offset, total: count ?? 0 } })
