@@ -607,6 +607,7 @@ export interface WaitStepConfig {
 export type ConditionSubject =
   | 'contact_field'
   | 'tag_presence'
+  | 'custom_field_duplicate'
   | 'message_content'
   | 'time_of_day';
 
