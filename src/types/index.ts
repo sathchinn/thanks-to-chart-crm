@@ -608,6 +608,7 @@ export type ConditionSubject =
   | 'contact_field'
   | 'tag_presence'
   | 'message_content'
+  | 'custom_field_duplicate'
   | 'time_of_day';
 
 export interface ConditionStepConfig {
