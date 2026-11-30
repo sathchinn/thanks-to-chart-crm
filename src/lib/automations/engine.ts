@@ -1170,16 +1170,23 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
       if (!args.contactId || !cfg.operand) return false
       const value = (args.context.message_text ?? '').trim()
       if (!value) return false
-      const { data, error } = await db
+      const { data: matchingValues, error: valuesError } = await db
         .from('contact_custom_values')
-        .select('id, custom_fields!inner(account_id)')
+        .select('contact_id')
         .eq('custom_field_id', cfg.operand)
-        .eq('custom_fields.account_id', args.automation.account_id)
         .neq('contact_id', args.contactId)
         .ilike('value', value)
+      if (valuesError) throw new Error(valuesError.message)
+      const matchingContactIds = [...new Set((matchingValues ?? []).map((row) => row.contact_id))]
+      if (matchingContactIds.length === 0) return false
+      const { data: matchingContacts, error: contactsError } = await db
+        .from('contacts')
+        .select('id')
+        .eq('account_id', args.automation.account_id)
+        .in('id', matchingContactIds)
         .limit(1)
-      if (error) throw new Error(error.message)
-      return (data ?? []).length > 0
+      if (contactsError) throw new Error(contactsError.message)
+      return (matchingContacts ?? []).length > 0
     }
     case 'message_content': {
       const needle = (cfg.value ?? '').trim().toLowerCase()
