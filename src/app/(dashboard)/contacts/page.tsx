@@ -67,6 +67,7 @@ const PAGE_SIZE = 25;
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  tv_username?: string;
 }
 
 export default function ContactsPage() {
@@ -212,6 +213,22 @@ export default function ContactsPage() {
       .in('contact_id', contactIds);
     if (seq !== fetchSeq.current) return; // superseded by a newer fetch
 
+    const { data: tvValues, error: tvValuesError } = await supabase
+      .from('contact_custom_values')
+      .select('contact_id, value')
+      .eq('custom_field_id', 'fa3a26ad-1256-4fa3-9c1f-6e1f14e93b03')
+      .in('contact_id', contactIds);
+    if (seq !== fetchSeq.current) return;
+    if (tvValuesError) {
+      toast.error(t('toastFailedLoad'));
+      setLoading(false);
+      return;
+    }
+    const tvUsernameByContact: Record<string, string> = {};
+    tvValues?.forEach((row) => {
+      tvUsernameByContact[row.contact_id] = row.value ?? '';
+    });
+
     const tagsByContact: Record<string, string[]> = {};
     contactTags?.forEach((ct) => {
       if (!tagsByContact[ct.contact_id]) tagsByContact[ct.contact_id] = [];
@@ -223,6 +240,7 @@ export default function ContactsPage() {
       tags: (tagsByContact[c.id] ?? [])
         .map((tid) => tagsMap[tid])
         .filter(Boolean),
+      tv_username: tvUsernameByContact[c.id] ?? '',
     }));
 
     setContacts(enriched);
@@ -563,6 +581,7 @@ export default function ContactsPage() {
               </TableHead>
               <TableHead className="text-muted-foreground">{t('tableColumns.name')}</TableHead>
               <TableHead className="text-muted-foreground">{t('tableColumns.phone')}</TableHead>
+              <TableHead className="text-muted-foreground">TV Username</TableHead>
               <TableHead className="text-muted-foreground hidden md:table-cell">{t('tableColumns.email')}</TableHead>
               <TableHead className="text-muted-foreground hidden lg:table-cell">{t('tableColumns.company')}</TableHead>
               <TableHead className="text-muted-foreground hidden md:table-cell">{t('tableColumns.tags')}</TableHead>
@@ -625,6 +644,9 @@ export default function ContactsPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
                     {contact.phone}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground font-mono text-xs">
+                    {contact.tv_username || <span className="text-muted-foreground">-</span>}
                   </TableCell>
                   <TableCell className="text-muted-foreground hidden md:table-cell text-sm">
                     {contact.email || <span className="text-muted-foreground">-</span>}
