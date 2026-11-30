@@ -1166,6 +1166,21 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
       const v = (data as Record<string, unknown> | null)?.[cfg.operand]
       return v != null && String(v) === String(cfg.value)
     }
+    case 'custom_field_duplicate': {
+      if (!args.contactId || !cfg.operand) return false
+      const value = (args.context.message_text ?? '').trim()
+      if (!value) return false
+      const { data, error } = await db
+        .from('contact_custom_values')
+        .select('id, custom_fields!inner(account_id)')
+        .eq('custom_field_id', cfg.operand)
+        .eq('custom_fields.account_id', args.automation.account_id)
+        .neq('contact_id', args.contactId)
+        .ilike('value', value)
+        .limit(1)
+      if (error) throw new Error(error.message)
+      return (data ?? []).length > 0
+    }
     case 'message_content': {
       const needle = (cfg.value ?? '').trim().toLowerCase()
       if (!needle) return false
