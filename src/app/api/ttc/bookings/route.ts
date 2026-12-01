@@ -8,18 +8,34 @@ import { rpc } from '@/lib/ttc/rpc'
 import { isoDate, jsonBody, oneOf, optStr, optUuid, pageParams, str } from '@/lib/ttc/validate'
 
 const STATUSES = ['pending', 'confirmed', 'cancelled', 'completed', 'no_show'] as const
+const PAY = ['free', 'unpaid', 'pending', 'paid', 'failed', 'refunded', 'venue'] as const
+const JOURNEYS = ['admin', 'website', 'whatsapp_flow', 'whatsapp_buttons', 'api'] as const
+const SORTS = ['starts_at', 'created_at', 'amount_minor', 'status'] as const
 const FIELDS: FieldMap = {
   status: { type: 'enum', col: 'status', values: STATUSES },
   source: { type: 'enum', col: 'source', values: ['admin', 'whatsapp', 'wordpress', 'api'] },
   type_id: { type: 'uuid', col: 'type_id' },
   starts_at: { type: 'date', col: 'starts_at' },
+  payment_status: { type: 'enum', col: 'payment_status', values: PAY },
+  journey: { type: 'enum', col: 'journey', values: JOURNEYS },
 }
 // Calendar feed: GET ?from=ISO&to=ISO&status=&person_id=  (viewer+, RLS-scoped)
 export const GET = ttcRoute('viewer', async (req, ctx) => {
   const sp = new URL(req.url).searchParams
   const { limit, offset } = pageParams(sp)
-  let q = ctx.supabase.from('ttc_booking').select('*, ttc_booking_type(key, name, duration_minutes)', { count: 'exact' })
-    .eq('account_id', ctx.accountId).order('starts_at').range(offset, offset + limit - 1)
+  const sort = sp.has('sort') ? oneOf(sp.get('sort'), 'sort', SORTS) : 'starts_at'
+  const asc = sp.get('dir') !== 'desc'
+  let q = ctx.supabase.from('ttc_booking').select('*, ttc_booking_type(key, name, duration_minutes), contacts(id, name, phone, email)', { count: 'exact' })
+    .eq('account_id', ctx.accountId).order(sort, { ascending: asc }).order('id').range(offset, offset + limit - 1)
+  const when = sp.get('when')
+  if (when === 'upcoming') q = q.gte('ends_at', new Date().toISOString())
+  else if (when === 'past') q = q.lt('ends_at', new Date().toISOString())
+  if (sp.has('payment_status')) q = q.eq('payment_status', oneOf(sp.get('payment_status'), 'payment_status', PAY))
+  if (sp.has('journey')) q = q.eq('journey', oneOf(sp.get('journey'), 'journey', JOURNEYS))
+  if (sp.get('needs_review') === '1') q = q.eq('contact_resolution', 'needs_review')
+  // Free-text search: sanitised so user input cannot inject PostgREST filter syntax.
+  const term = (sp.get('q') ?? '').replace(/[^\p{L}\p{N}@+._ -]/gu, '').trim().slice(0, 80)
+  if (term) { const t = `%${term.replace(/[%_]/g, '')}%`; q = q.or(['customer_name', 'customer_email', 'customer_phone', 'program_title', 'external_ref'].map((c) => `${c}.ilike.${t}`).join(',')) }
   if (sp.has('from')) q = q.gte('starts_at', isoDate(sp.get('from'), 'from'))
   if (sp.has('to')) q = q.lt('starts_at', isoDate(sp.get('to'), 'to'))
   if (sp.has('status')) q = q.eq('status', oneOf(sp.get('status'), 'status', STATUSES))
