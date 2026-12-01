@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { handleFlow, handleButtons, parseFollowupReply, validateDetails, J, type JourneyDeps, type Session, type BookResult } from './wa-journey.ts'
+import { handleFlow, handleButtons, parseFollowupReply, validateDetails, J, type JourneyDeps, type Session, type BookResult, type Slots } from './wa-journey.ts'
 
 function mk(opts: { slotsLeft?: number; bookRes?: BookResult } = {}) {
   const sessions = new Map<string, Session>(); const booked: Record<string, unknown>[] = []; const onBooked: unknown[] = []
