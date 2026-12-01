@@ -10,6 +10,6 @@ test('068 guards: ledger uniqueness, outbox idempotency keys, service-role lock,
   for (const k of ['wpb_confirmed:', 'wpb_reminder:', 'wpb_followup:', 'wpb_cancelled:']) assert.ok(sql.includes(k), k)
   assert.match(sql, /ON CONFLICT \(account_id, idempotency_key\) DO NOTHING/)
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.%s FROM PUBLIC, anon, authenticated/); assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.%s TO service_role/)
-  assert.match(sql, /ENABLE ROW LEVEL SECURITY/); assert.match(sql, /resource.*'wp:' \|\| v_wp/s)
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/); assert.match(sql, /resource[\s\S]*'wp:' \|\| v_wp/)
   assert.doesNotMatch(sql, /payment_status\s*=\s*'paid'\s*WHERE/) // paid is only ever copied from WordPress, never inferred
 })
