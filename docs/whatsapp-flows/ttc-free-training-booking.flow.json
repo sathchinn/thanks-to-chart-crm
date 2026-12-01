@@ -1,0 +1,144 @@
+{
+  "version": "7.2",
+  "data_api_version": "3.0",
+  "routing_model": {
+    "FORMAT": ["DATE"],
+    "DATE": ["SLOT", "FORMAT"],
+    "SLOT": ["DETAILS", "DATE", "FORMAT"],
+    "DETAILS": ["REVIEW", "SLOT"],
+    "REVIEW": ["SUCCESS", "SLOT", "DATE", "DETAILS", "FORMAT"]
+  },
+  "screens": [
+    {
+      "id": "FORMAT",
+      "title": "Free training · 1 of 4",
+      "refresh_on_back": true,
+      "data": { "error_message": { "type": "string", "__example__": "" } },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Book your free training" },
+          { "type": "TextBody", "text": "Choose the format that suits you. It takes under a minute and costs nothing." },
+          { "type": "TextCaption", "text": "${data.error_message}" },
+          { "type": "RadioButtonsGroup", "name": "format", "label": "Training format", "required": true,
+            "data-source": [
+              { "id": "online", "title": "Online Training", "description": "Join live from anywhere" },
+              { "id": "workshop", "title": "Workshop / Group Training", "description": "Learn together in a group session" }
+            ] },
+          { "type": "Footer", "label": "Continue",
+            "on-click-action": { "name": "data_exchange", "payload": { "action": "select_format", "format": "${form.format}" } } }
+        ]
+      }
+    },
+    {
+      "id": "DATE",
+      "title": "Pick a date · 2 of 4",
+      "refresh_on_back": true,
+      "data": {
+        "format_title": { "type": "string", "__example__": "Online Training" },
+        "min_date": { "type": "string", "__example__": "2026-12-05" },
+        "max_date": { "type": "string", "__example__": "2027-01-04" },
+        "unavailable_dates": { "type": "array", "items": { "type": "string" }, "__example__": ["2026-12-06"] },
+        "error_message": { "type": "string", "__example__": "" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "${data.format_title}" },
+          { "type": "TextCaption", "text": "${data.error_message}" },
+          { "type": "DatePicker", "name": "date", "label": "Training date", "required": true,
+            "min-date": "${data.min_date}", "max-date": "${data.max_date}", "unavailable-dates": "${data.unavailable_dates}",
+            "helper-text": "Only dates with open seats can be selected" },
+          { "type": "Footer", "label": "See times",
+            "on-click-action": { "name": "data_exchange", "payload": { "action": "select_date", "date": "${form.date}" } } }
+        ]
+      }
+    },
+    {
+      "id": "SLOT",
+      "title": "Pick a time · 3 of 4",
+      "refresh_on_back": true,
+      "data": {
+        "date_label": { "type": "string", "__example__": "Sat, 5 Dec" },
+        "slots": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" } } },
+          "__example__": [{ "id": "10:00", "title": "10:00 AM", "description": "Available" }] },
+        "error_message": { "type": "string", "__example__": "" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "${data.date_label}" },
+          { "type": "TextCaption", "text": "${data.error_message}" },
+          { "type": "RadioButtonsGroup", "name": "time", "label": "Available times (IST)", "required": true, "data-source": "${data.slots}" },
+          { "type": "Footer", "label": "Continue",
+            "on-click-action": { "name": "data_exchange", "payload": { "action": "select_slot", "time": "${form.time}" } } }
+        ]
+      }
+    },
+    {
+      "id": "DETAILS",
+      "title": "Your details · 4 of 4",
+      "refresh_on_back": true,
+      "data": {
+        "name": { "type": "string", "__example__": "" }, "email": { "type": "string", "__example__": "" }, "phone": { "type": "string", "__example__": "" },
+        "error_name": { "type": "string", "__example__": "" }, "error_email": { "type": "string", "__example__": "" }, "error_phone": { "type": "string", "__example__": "" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Who is joining?" },
+          { "type": "TextInput", "name": "name", "label": "Full name", "input-type": "text", "required": true, "init-value": "${data.name}", "helper-text": "${data.error_name}" },
+          { "type": "TextInput", "name": "email", "label": "Email address", "input-type": "email", "required": true, "init-value": "${data.email}", "helper-text": "${data.error_email}" },
+          { "type": "TextInput", "name": "phone", "label": "WhatsApp / mobile number", "input-type": "phone", "required": true, "init-value": "${data.phone}", "helper-text": "${data.error_phone}" },
+          { "type": "Footer", "label": "Review booking",
+            "on-click-action": { "name": "data_exchange", "payload": { "action": "submit_details", "name": "${form.name}", "email": "${form.email}", "phone": "${form.phone}" } } }
+        ]
+      }
+    },
+    {
+      "id": "REVIEW",
+      "title": "Review & confirm",
+      "refresh_on_back": true,
+      "data": {
+        "summary_format": { "type": "string", "__example__": "Online Training" }, "summary_when": { "type": "string", "__example__": "Sat, 5 Dec · 10:00 AM" },
+        "summary_name": { "type": "string", "__example__": "Asha K" }, "summary_contact": { "type": "string", "__example__": "a@x.com · +91 98765 43210" },
+        "status_line": { "type": "string", "__example__": "FREE" }, "error_message": { "type": "string", "__example__": "" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Almost done" },
+          { "type": "TextCaption", "text": "${data.error_message}" },
+          { "type": "TextSubheading", "text": "${data.summary_format}" },
+          { "type": "TextBody", "text": "${data.summary_when}" },
+          { "type": "TextBody", "text": "${data.summary_name}" },
+          { "type": "TextCaption", "text": "${data.summary_contact}" },
+          { "type": "TextBody", "text": "${data.status_line}", "font-weight": "bold" },
+          { "type": "Footer", "label": "Confirm booking",
+            "on-click-action": { "name": "data_exchange", "payload": { "action": "confirm" } } }
+        ]
+      }
+    },
+    {
+      "id": "SUCCESS",
+      "title": "You're booked",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "reference": { "type": "string", "__example__": "TTC-321" }, "status_label": { "type": "string", "__example__": "Confirmed" }, "free_label": { "type": "string", "__example__": "FREE" },
+        "format": { "type": "string", "__example__": "Online Training" }, "when": { "type": "string", "__example__": "Sat, 5 Dec · 10:00 AM IST" }, "join_info": { "type": "string", "__example__": "Joining details will be shared on WhatsApp." }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "${data.status_label} · ${data.free_label}" },
+          { "type": "TextSubheading", "text": "${data.format}" },
+          { "type": "TextBody", "text": "${data.when}" },
+          { "type": "TextBody", "text": "Booking reference: ${data.reference}" },
+          { "type": "TextCaption", "text": "${data.join_info}" },
+          { "type": "Footer", "label": "Done", "on-click-action": { "name": "complete", "payload": { "reference": "${data.reference}" } } }
+        ]
+      }
+    }
+  ]
+}
