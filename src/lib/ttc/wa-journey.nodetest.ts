@@ -7,7 +7,19 @@ function mk(opts: { slotsLeft?: number; bookRes?: BookResult } = {}) {
   const now = new Date('2026-12-01T05:00:00Z'); let left = opts.slotsLeft ?? 10
   const deps: JourneyDeps = {
     programFor: (f) => (f === 'online' ? '7' : f === 'workshop' ? '9' : null), now: () => now, windowDays: 30,
-    availability: async (_p, m) => (m === '2026-12' ? { '2026-12-05': [{ t: '10:00', left }, { t: '11:00', left: 0 }], '2026-12-06': [] } : {}),
+    availability: async (_p, m): Promise<Slots> => {
+      if (m === '2026-12') {
+        return {
+          '2026-12-05': [
+            { t: '10:00', left },
+            { t: '11:00', left: 0 },
+          ],
+          '2026-12-06': [],
+        }
+      }
+
+      return {}
+    },
     book: async (b) => { booked.push(b); return opts.bookRes ?? { ok: true, id: 321, status: 'confirmed', summary: { price: 0 } } },
     getSession: async (k) => sessions.get(k) ?? null,
     saveSession: async (k, p) => { const o = sessions.get(k) ?? { step: 'start', state: {}, status: 'open', result: null, expires_at: '2026-12-02T00:00:00Z' }; sessions.set(k, { ...o, ...p, state: p.state ?? o.state } as Session) },
