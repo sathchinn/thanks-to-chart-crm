@@ -29,6 +29,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { handleInboundOptOut } from '@/lib/ttc/optout'
+import { handleTtcInbound } from '@/lib/ttc/wa-journey-server'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -703,6 +704,20 @@ async function processMessage(
       return
     }
   }
+
+  // TTC booking journey gets first chance to consume its own start keywords
+  // and interactive replies. If it handles the message, suppress the generic
+  // Flow Builder, automation, and AI responders to avoid competing replies.
+  const ttcJourneyConsumed = await handleTtcInbound({
+    accountId,
+    userId: configOwnerUserId,
+    contactId: contactRecord.id,
+    conversationId: conversation.id,
+    msgId: message.id,
+    replyId: interactiveReplyId,
+    text: contentText ?? message.text?.body ?? '',
+  })
+  if (ttcJourneyConsumed) return
 
   const flowResult = await dispatchInboundToFlows({
     accountId,
