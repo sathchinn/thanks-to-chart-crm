@@ -1013,6 +1013,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         contactId: args.contactId,
         conversationId,
         msgId,
+        config: step.step_config,
       })
     }
 
