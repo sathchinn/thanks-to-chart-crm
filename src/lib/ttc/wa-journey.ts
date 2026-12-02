@@ -22,6 +22,7 @@ export interface JourneyDeps {
     customer: { name: string; email: string; phone: string }; programId: string; date: string; time: string }): Promise<void>
   now(): Date
   windowDays: number
+  maxDates?: number
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -166,7 +167,7 @@ export async function handleButtons(key: string, input: { replyId?: string | nul
   if (id === J.start || id === J.change) { await deps.saveSession(key, { status: 'open', step: 'format', state: {}, result: null }); return [formatPick(deps)] }
   if (id.startsWith(J.fmt)) {
     const f = id.slice(J.fmt.length); if (!isFormat(f) || !deps.programFor(f)) return [formatPick(deps)]
-    const days = await liveDays(deps, f), keys = Object.keys(days).sort().slice(0, 10)
+    const days = await liveDays(deps, f), keys = Object.keys(days).sort().slice(0, Math.max(3, Math.min(10, deps.maxDates ?? 10)))
     if (!keys.length) return [{ kind: 'text', body: 'No dates are open for this training right now. Please check back soon.' }]
     await deps.saveSession(key, { step: 'date', state: { format: f } })
     return [{ kind: 'list', header: 'Step 2 of 5', body: `${FORMATS[f].title} — pick a date`, button_label: 'Choose date', sections: [{ title: 'Available dates', rows: keys.map((k) => ({ id: J.date + k, title: fmtDay(k), description: `${days[k].length} time slot${days[k].length > 1 ? 's' : ''}` })) }] }]
