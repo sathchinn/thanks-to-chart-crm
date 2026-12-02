@@ -135,7 +135,7 @@ const STEP_META: Record<AutomationStepType, StepMeta> = {
   wait: { label: "wait", icon: Hourglass, border: "border-l-border" },
   condition: { label: "condition", icon: GitBranch, border: "border-l-amber-500" },
   send_webhook: { label: "send_webhook", icon: Webhook, border: "border-l-primary" },
-  wordpress_booking: { label: "WordPress Booking", icon: CalendarDays, border: "border-l-emerald-500" },
+  wordpress_booking: { label: "wordpress_booking", icon: CalendarDays, border: "border-l-emerald-500" },
   close_conversation: { label: "close_conversation", icon: CircleSlash, border: "border-l-primary" },
 }
 
