@@ -22,11 +22,11 @@ async function wp(path: string, init?: RequestInit): Promise<Record<string, unkn
   return (await res.json().catch(() => ({ ok: false, message: 'Unexpected server response.' }))) as Record<string, unknown>
 }
 
-export function journeyDeps(accountId: string, db: SupabaseClient = supabaseAdmin()): JourneyDeps {
+export function journeyDeps(accountId: string, db: SupabaseClient = supabaseAdmin(), options: { windowDays?: number; maxDates?: number } = {}): JourneyDeps {
   const offset = process.env.TTC_WP_UTC_OFFSET ?? '+05:30'
   return {
     // This Automation Builder action is intentionally free online training only.
-    programFor: (f) => f === 'online' ? (programs().online ?? null) : null, now: () => new Date(), windowDays: Number(process.env.TTC_WP_WINDOW_DAYS ?? 30) || 30,
+    programFor: (f) => f === 'online' ? (programs().online ?? null) : null, now: () => new Date(), windowDays: Math.max(7, Math.min(60, options.windowDays ?? Number(process.env.TTC_WP_WINDOW_DAYS ?? 30) || 30)), maxDates: Math.max(3, Math.min(10, options.maxDates ?? 10)),
     async availability(pid, month) { const j = await wp(`availability?program=${encodeURIComponent(pid)}&month=${encodeURIComponent(month)}`); return j.ok ? ((j.days as never) ?? {}) : {} },
     book: async (body) => (await wp('book', { method: 'POST', body: JSON.stringify(body) })) as unknown as BookResult,
     async getSession(key) {
@@ -64,6 +64,7 @@ export async function startTtcBookingFromAutomation(a: {
   contactId: string
   conversationId: string
   msgId: string
+  config?: Record<string, unknown>
 }): Promise<string> {
   if (!journeyEnabled()) throw new Error('WhatsApp booking is disabled or WordPress is not configured.')
   if (programs().online !== '460') throw new Error('WhatsApp booking is configured for free online training program 460 only.')
@@ -75,7 +76,7 @@ export async function startTtcBookingFromAutomation(a: {
     .eq('account_id', a.accountId)
     .maybeSingle()
   if (error || !contact) throw new Error('Could not load the WhatsApp contact for booking.')
-  const deps = journeyDeps(a.accountId, db)
+  const deps = journeyDeps(a.accountId, db, { windowDays: Number(a.config?.window_days ?? 30), maxDates: Number(a.config?.max_dates ?? 10) })
   const key = `btn:${a.contactId}`
   const outs = await handleButtons(key, { replyId: 'ttcj:start' }, contact, deps)
   await sendOut({ accountId: a.accountId, userId: a.userId, conversationId: a.conversationId,
