@@ -64,7 +64,7 @@ export async function startTtcBookingFromAutomation(a: {
   contactId: string
   conversationId: string
   msgId: string
-  config?: Record<string, unknown>
+  config?: unknown
 }): Promise<string> {
   if (!journeyEnabled()) throw new Error('WhatsApp booking is disabled or WordPress is not configured.')
   if (programs().online !== '460') throw new Error('WhatsApp booking is configured for free online training program 460 only.')
@@ -76,7 +76,14 @@ export async function startTtcBookingFromAutomation(a: {
     .eq('account_id', a.accountId)
     .maybeSingle()
   if (error || !contact) throw new Error('Could not load the WhatsApp contact for booking.')
-  const deps = journeyDeps(a.accountId, db, { windowDays: Number(a.config?.window_days ?? 30), maxDates: Number(a.config?.max_dates ?? 10) })
+  const bookingConfig =
+    a.config && typeof a.config === 'object'
+      ? (a.config as { window_days?: unknown; max_dates?: unknown })
+      : {}
+  const deps = journeyDeps(a.accountId, db, {
+    windowDays: Number(bookingConfig.window_days ?? 30),
+    maxDates: Number(bookingConfig.max_dates ?? 10),
+  })
   const key = `btn:${a.contactId}`
   const outs = await handleButtons(key, { replyId: 'ttcj:start' }, contact, deps)
   await sendOut({ accountId: a.accountId, userId: a.userId, conversationId: a.conversationId,
