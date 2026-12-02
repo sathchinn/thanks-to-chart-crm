@@ -503,6 +503,7 @@ export type AutomationStepType =
   | 'wait'
   | 'condition'
   | 'send_webhook'
+  | 'wordpress_booking'
   | 'close_conversation';
 
 export type AutomationLogStatus = 'success' | 'partial' | 'failed';
@@ -626,6 +627,11 @@ export interface SendWebhookStepConfig {
   body_template?: string;
 }
 
+/** Starts the native TTC WhatsApp booking journey against WordPress availability. */
+export interface WordPressBookingStepConfig {
+  program_id: '460';
+}
+
 export type AutomationStepConfig =
   | SendMessageStepConfig
   | SendButtonsStepConfig
@@ -638,6 +644,7 @@ export type AutomationStepConfig =
   | WaitStepConfig
   | ConditionStepConfig
   | SendWebhookStepConfig
+  | WordPressBookingStepConfig
   | Record<string, never>
   | Record<string, unknown>;
 
