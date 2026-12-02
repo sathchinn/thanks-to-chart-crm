@@ -27,6 +27,7 @@ import {
   Hourglass,
   GitBranch,
   Webhook,
+  CalendarDays,
   CircleSlash,
   Zap,
   Loader2,
@@ -134,6 +135,7 @@ const STEP_META: Record<AutomationStepType, StepMeta> = {
   wait: { label: "wait", icon: Hourglass, border: "border-l-border" },
   condition: { label: "condition", icon: GitBranch, border: "border-l-amber-500" },
   send_webhook: { label: "send_webhook", icon: Webhook, border: "border-l-primary" },
+  wordpress_booking: { label: "WordPress Booking", icon: CalendarDays, border: "border-l-emerald-500" },
   close_conversation: { label: "close_conversation", icon: CircleSlash, border: "border-l-primary" },
 }
 
@@ -150,6 +152,7 @@ const ADDABLE_STEPS: AutomationStepType[] = [
   "wait",
   "condition",
   "send_webhook",
+  "wordpress_booking",
   "close_conversation",
 ]
 
@@ -216,6 +219,8 @@ function blankConfig(type: AutomationStepType): Record<string, unknown> {
       return { subject: "tag_presence", operand: "", value: "" }
     case "send_webhook":
       return { url: "", headers: {}, body_template: "" }
+    case "wordpress_booking":
+      return { program_id: "460" }
     case "close_conversation":
       return {}
     default:
@@ -1595,6 +1600,17 @@ function StepEditor({
       )
     case "condition":
       return <ConditionEditor step={step} onChange={onChange} />
+    case "wordpress_booking":
+      return (
+        <div className="rounded-md border border-border bg-muted/50 p-3 text-sm">
+          <p className="font-medium text-foreground">Free Online Training · WordPress program #460</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Starts the WhatsApp booking journey with live WordPress dates and available times,
+            customer details, review, confirmation, and CRM sync. Paid and in-person programs
+            remain on the website.
+          </p>
+        </div>
+      )
     case "send_webhook":
       return (
         <>
@@ -1677,6 +1693,8 @@ function previewFor(
     }
     case "send_webhook":
       return (step.step_config.url as string) || t("preview.noUrl")
+    case "wordpress_booking":
+      return "Free online training · WordPress calendar"
     default:
       return ""
   }
