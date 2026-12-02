@@ -1600,7 +1600,16 @@ function StepEditor({
       )
     case "condition":
       return <ConditionEditor step={step} onChange={onChange} />
-    case "wordpress_booking":
+    case "wordpress_booking": {
+      const windowDays = Number(cfg.window_days ?? 30)
+      const maxDates = Number(cfg.max_dates ?? 10)
+      const stages = [
+        { n: "1", title: "Training format", detail: "Offer free online training only.", icon: MousePointerClick },
+        { n: "2", title: "Available dates", detail: "Fetch real dates from WordPress and show them as WhatsApp date choices.", icon: CalendarDays },
+        { n: "3", title: "Available time slots", detail: "Refresh availability and show only slots with seats remaining.", icon: Hourglass },
+        { n: "4", title: "Customer details", detail: "Collect or confirm full name, email and WhatsApp number.", icon: UserCheck },
+        { n: "5", title: "Review and confirm", detail: "Show the booking summary, create the free WordPress booking and sync it to CRM.", icon: FileText },
+      ]
       return (
         <div className="space-y-3">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
@@ -1609,66 +1618,36 @@ function StepEditor({
               Free online training · WordPress program #460
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              This is a guided WhatsApp booking workflow. The calendar and time slots are
-              fetched live from WordPress when the customer reaches those steps — they are
-              not fixed dates stored in this automation.
+              Live WordPress availability powers the date and time choices. Paid and in-person bookings stay on the website.
             </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <FieldBlock label="Availability window (days)">
+              <Input type="number" min={7} max={60} value={windowDays}
+                onChange={(e) => set({ window_days: Math.min(60, Math.max(7, Number(e.target.value) || 30)) })}
+                className="bg-muted text-foreground" />
+            </FieldBlock>
+            <FieldBlock label="Dates shown in WhatsApp">
+              <Input type="number" min={3} max={10} value={maxDates}
+                onChange={(e) => set({ max_dates: Math.min(10, Math.max(3, Number(e.target.value) || 10)) })}
+                className="bg-muted text-foreground" />
+            </FieldBlock>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                WhatsApp booking journey
-              </p>
-              <span className="rounded-full border border-emerald-500/30 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
-                5 customer steps
-              </span>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Customer booking journey</p>
+              <span className="rounded-full border border-emerald-500/30 px-2 py-0.5 text-[10px] font-medium text-emerald-600">Live WordPress</span>
             </div>
-
             <div className="relative space-y-2 pl-5">
               <div className="absolute bottom-5 left-[9px] top-4 w-px bg-border" />
-
-              {[
-                {
-                  n: "1",
-                  title: "Choose training format",
-                  detail: "Customer chooses the available online training option.",
-                  icon: MousePointerClick,
-                },
-                {
-                  n: "2",
-                  title: "Choose an available date",
-                  detail: "Live WordPress availability is loaded and sent as a WhatsApp date list.",
-                  icon: CalendarDays,
-                },
-                {
-                  n: "3",
-                  title: "Choose an available time",
-                  detail: "Only time slots with remaining capacity are offered.",
-                  icon: Hourglass,
-                },
-                {
-                  n: "4",
-                  title: "Enter customer details",
-                  detail: "Collect or confirm the customer's name, email and phone number.",
-                  icon: UserCheck,
-                },
-                {
-                  n: "5",
-                  title: "Review and confirm booking",
-                  detail: "Show the booking summary, submit it to WordPress and sync it to the CRM.",
-                  icon: FileText,
-                },
-              ].map((stage) => {
+              {stages.map((stage) => {
                 const StageIcon = stage.icon
                 return (
                   <div key={stage.n} className="relative flex gap-3 rounded-md border border-border bg-card p-3">
-                    <div className="absolute -left-5 top-3 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-background text-[10px] font-semibold text-foreground">
-                      {stage.n}
-                    </div>
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      <StageIcon className="h-4 w-4" />
-                    </div>
+                    <div className="absolute -left-5 top-3 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-background text-[10px] font-semibold text-foreground">{stage.n}</div>
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><StageIcon className="h-4 w-4" /></div>
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">{stage.title}</p>
                       <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{stage.detail}</p>
@@ -1680,14 +1659,12 @@ function StepEditor({
           </div>
 
           <div className="rounded-md border border-border bg-muted/40 p-3">
-            <p className="text-xs font-semibold text-foreground">After confirmation</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              WordPress booking creation → CRM booking sync → WhatsApp confirmation.
-              Paid and in-person programs continue through the website.
-            </p>
+            <p className="text-xs font-semibold text-foreground">After customer confirmation</p>
+            <p className="mt-1 text-xs text-muted-foreground">WordPress booking → CRM booking sync → WhatsApp confirmation. Dates and slots are rechecked before the booking is submitted.</p>
           </div>
         </div>
       )
+    }
     case "send_webhook":
       return (
         <>
