@@ -25,7 +25,8 @@ async function wp(path: string, init?: RequestInit): Promise<Record<string, unkn
 export function journeyDeps(accountId: string, db: SupabaseClient = supabaseAdmin()): JourneyDeps {
   const offset = process.env.TTC_WP_UTC_OFFSET ?? '+05:30'
   return {
-    programFor: (f) => programs()[f] ?? null, now: () => new Date(), windowDays: Number(process.env.TTC_WP_WINDOW_DAYS ?? 30) || 30,
+    // This Automation Builder action is intentionally free online training only.
+    programFor: (f) => f === 'online' ? (programs().online ?? null) : null, now: () => new Date(), windowDays: Number(process.env.TTC_WP_WINDOW_DAYS ?? 30) || 30,
     async availability(pid, month) { const j = await wp(`availability?program=${encodeURIComponent(pid)}&month=${encodeURIComponent(month)}`); return j.ok ? ((j.days as never) ?? {}) : {} },
     book: async (body) => (await wp('book', { method: 'POST', body: JSON.stringify(body) })) as unknown as BookResult,
     async getSession(key) {
