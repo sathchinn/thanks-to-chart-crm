@@ -1027,7 +1027,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     }
 
     default:
-      return `unknown step: ${step.step_type}`
+      throw new Error(`Unsupported automation step type: ${step.step_type}`)
   }
 }
 
