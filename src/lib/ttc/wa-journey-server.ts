@@ -56,6 +56,32 @@ async function sendOut(a: { accountId: string; userId: string; conversationId: s
   }
 }
 
+/** Start the WordPress-backed WhatsApp booking journey from an Automation Builder step. */
+export async function startTtcBookingFromAutomation(a: {
+  accountId: string
+  userId: string
+  contactId: string
+  conversationId: string
+  msgId: string
+}): Promise<string> {
+  if (!journeyEnabled()) throw new Error('WhatsApp booking is disabled or WordPress is not configured.')
+  if (programs().online !== '460') throw new Error('WhatsApp booking is configured for free online training program 460 only.')
+  const db = supabaseAdmin()
+  const { data: contact, error } = await db
+    .from('contacts')
+    .select('name,email,phone')
+    .eq('id', a.contactId)
+    .eq('account_id', a.accountId)
+    .maybeSingle()
+  if (error || !contact) throw new Error('Could not load the WhatsApp contact for booking.')
+  const deps = journeyDeps(a.accountId, db)
+  const key = `btn:${a.contactId}`
+  const outs = await handleButtons(key, { replyId: 'ttcj:start' }, contact, deps)
+  await sendOut({ accountId: a.accountId, userId: a.userId, conversationId: a.conversationId,
+    contactId: a.contactId, msgId: a.msgId }, outs)
+  return 'Started free online WordPress booking journey (program 460).'
+}
+
 /** Called from the inbound webhook. Returns true when the message was handled by the booking journey. Never throws. */
 export async function handleTtcInbound(a: { accountId: string; userId: string; contactId: string; conversationId: string; msgId: string; replyId?: string | null; text?: string | null }): Promise<boolean> {
   try {
@@ -84,6 +110,8 @@ export async function handleTtcInbound(a: { accountId: string; userId: string; c
     // 2) interactive booking journey
     const key = `btn:${a.contactId}`
     const deps = journeyDeps(a.accountId, db)
+    // Let the Automation Builder's interactive_reply trigger own the entry action.
+    if (a.replyId === 'ttcj:start' || a.replyId === 'ttc_book_whatsapp') return false
     const sess = await deps.getSession(key)
     const active = !!sess && sess.status === 'open' && sess.step !== 'start' && new Date(sess.expires_at) > new Date()
     // The automation builder owns the entry menu; a bare keyword start is opt-in only.
