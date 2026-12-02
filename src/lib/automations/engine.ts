@@ -26,6 +26,7 @@ import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { getT } from '@/lib/i18n/translate'
 import { isWithinTimeWindow } from './time-of-day'
+import { startTtcBookingFromAutomation } from '@/lib/ttc/wa-journey-server'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
 const tErr = getT('LibErrors.engine')
@@ -999,6 +1000,20 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       })
       if (!res.ok) throw new Error(tErr('webhookStatus', { status: String(res.status) }))
       return `webhook ${res.status}`
+    }
+
+    case 'wordpress_booking': {
+      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'wordpress_booking' }))
+      const conversationId = await resolveConversationId(args)
+      const msgId = args.context.source_event_id ?? args.logId
+      if (!msgId) throw new Error('WhatsApp booking needs an inbound message id for safe delivery.')
+      return await startTtcBookingFromAutomation({
+        accountId: args.automation.account_id,
+        userId: args.automation.user_id,
+        contactId: args.contactId,
+        conversationId,
+        msgId,
+      })
     }
 
     case 'close_conversation': {
