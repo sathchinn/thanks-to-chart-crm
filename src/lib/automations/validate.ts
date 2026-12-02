@@ -156,6 +156,11 @@ function validateOne(step: StepLike, path: string, issues: ValidationIssue[]): v
         issues.push({ path: `${path}.url`, message: t('webhookUrlInvalid') })
       }
       break
+    case 'wordpress_booking':
+      if (String(c.program_id ?? '460') !== '460') {
+        issues.push({ path: `${path}.program_id`, message: 'WhatsApp booking is currently limited to free online training (program 460).' })
+      }
+      break
     case 'close_conversation':
       // No config required.
       break
