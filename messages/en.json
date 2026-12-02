@@ -1184,6 +1184,7 @@
         "wait": "Wait",
         "condition": "Condition (If/Else)",
         "send_webhook": "Send Webhook",
+        "wordpress_booking": "Free Training Booking",
         "close_conversation": "Close Conversation"
       },
       "triggers": {
