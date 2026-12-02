@@ -154,7 +154,7 @@ export const isJourneyReply = (id: string | null | undefined) => !!id && (id.sta
 
 export const welcome = (): Out => ({ kind: 'buttons', header: 'ThanksToChart', body: 'Welcome! Book your free training session right here on WhatsApp — it takes under a minute.', footer: 'Free training · no payment needed',
   buttons: [{ id: J.start, title: 'Book free training' }, { id: J.cancel, title: 'Not now' }] })
-const formatPick = (): Out => ({ kind: 'buttons', header: 'Step 1 of 5', body: 'Which training format suits you?', buttons: [{ id: `${J.fmt}online`, title: 'Online Training' }, { id: `${J.fmt}workshop`, title: 'Workshop / Group' }] })
+const formatPick = (deps: JourneyDeps): Out => ({ kind: 'buttons', header: 'Step 1 of 5', body: 'Which training format suits you?', buttons: (Object.keys(FORMATS) as Format[]).filter((f) => !!deps.programFor(f)).map((f) => ({ id: `${J.fmt}${f}`, title: FORMATS[f].title })) })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const asPhone = (v: unknown): string | null => { const d = normalizeWpPhone(String(v ?? '').trim().startsWith('+') ? String(v).trim() : `+${String(v ?? '').replace(/\D/g, '')}`); return d ? `+${d}` : null }
 
@@ -163,9 +163,9 @@ export async function handleButtons(key: string, input: { replyId?: string | nul
   const id = BUILDER_START_IDS.includes(input.replyId ?? '') ? J.start : (input.replyId ?? '')
   if (id === J.cancel) { await deps.saveSession(key, { status: 'abandoned', step: 'cancelled' }); return [{ kind: 'text', body: 'No problem — message us anytime to book your free training.' }] }
   if (sess?.status === 'completed' && sess.result && id !== J.start) return [{ kind: 'text', body: `You are already booked. Reference ${String(sess.result.reference)}.` }]
-  if (id === J.start || id === J.change) { await deps.saveSession(key, { status: 'open', step: 'format', state: {}, result: null }); return [formatPick()] }
+  if (id === J.start || id === J.change) { await deps.saveSession(key, { status: 'open', step: 'format', state: {}, result: null }); return [formatPick(deps)] }
   if (id.startsWith(J.fmt)) {
-    const f = id.slice(J.fmt.length); if (!isFormat(f) || !deps.programFor(f)) return [formatPick()]
+    const f = id.slice(J.fmt.length); if (!isFormat(f) || !deps.programFor(f)) return [formatPick(deps)]
     const days = await liveDays(deps, f), keys = Object.keys(days).sort().slice(0, 10)
     if (!keys.length) return [{ kind: 'text', body: 'No dates are open for this training right now. Please check back soon.' }]
     await deps.saveSession(key, { step: 'date', state: { format: f } })
@@ -196,7 +196,7 @@ export async function handleButtons(key: string, input: { replyId?: string | nul
   }
   if (id.startsWith(J.date)) {
     const d = id.slice(J.date.length), slots = (await liveDays(deps, f))[d]
-    if (!slots?.length) return [{ kind: 'text', body: 'That date just filled up. Please choose another date.' }, formatPick()]
+    if (!slots?.length) return [{ kind: 'text', body: 'That date just filled up. Please choose another date.' }, formatPick(deps)]
     await deps.saveSession(key, { step: 'slot', state: { format: f, date: d } })
     return [{ kind: 'list', header: 'Step 3 of 5', body: `Times on ${fmtDay(d)}`, button_label: 'Choose time', sections: [{ title: 'Available times', rows: slots.slice(0, 10).map((s) => ({ id: J.slot + s.t, title: fmtTime(s.t), description: s.left <= 5 ? `${s.left} seats left` : 'Available' })) }] }]
   }
@@ -229,7 +229,7 @@ export async function handleButtons(key: string, input: { replyId?: string | nul
   if (id === J.ok && sess?.step === 'review') {
     const time = String(st.time), name = String(st.name), email = String(st.email), phone = String(st.phone), pid = deps.programFor(f)!
     if (!name || !email || !phone) return askName()
-    if (!(await liveDays(deps, f))[date]?.some((s) => s.t === time)) { await deps.saveSession(key, { step: 'slot' }); return [{ kind: 'text', body: 'Sorry, that time was just taken. Please choose another.' }, formatPick()] }
+    if (!(await liveDays(deps, f))[date]?.some((s) => s.t === time)) { await deps.saveSession(key, { step: 'slot' }); return [{ kind: 'text', body: 'Sorry, that time was just taken. Please choose another.' }, formatPick(deps)] }
     const res = await deps.book({ program: Number(pid) || pid, date, time, name, email, phone, notes: 'Booked via WhatsApp', website: '', payment: 'online' })
     if (!res.ok || res.id == null) return [{ kind: 'buttons', body: res.message && /slot|full|filled/i.test(res.message) ? 'Sorry, that time was just taken.' : 'We could not complete the booking. Please try again.', buttons: [{ id: J.ok, title: 'Retry' }, { id: J.change, title: 'Start over' }, { id: J.cancel, title: 'Cancel' }] }]
     if (res.order || (res.summary?.price ?? 0) > 0) return [{ kind: 'text', body: 'This program is not free. Please book on our website.' }]
