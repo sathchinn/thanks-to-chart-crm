@@ -142,61 +142,96 @@ export async function handleFlow(req: FlowReq, deps: JourneyDeps): Promise<FlowR
   }
 }
 
-// ---------------- Buttons / list fallback ----------------
+// ---------------- Interactive buttons / list journey (works from the automation builder) ----------------
 export type Out = { kind: 'buttons'; body: string; header?: string; footer?: string; buttons: { id: string; title: string }[] }
   | { kind: 'list'; body: string; button_label: string; header?: string; footer?: string; sections: { title: string; rows: { id: string; title: string; description?: string }[] }[] }
   | { kind: 'text'; body: string }
-export const J = { start: 'ttcj:start', fmt: 'ttcj:fmt:', date: 'ttcj:date:', slot: 'ttcj:slot:', ok: 'ttcj:ok', cancel: 'ttcj:cancel', change: 'ttcj:change' }
-export const isJourneyReply = (id: string | null | undefined) => !!id && id.startsWith('ttcj:')
+export const J = { start: 'ttcj:start', fmt: 'ttcj:fmt:', date: 'ttcj:date:', slot: 'ttcj:slot:', ok: 'ttcj:ok', cancel: 'ttcj:cancel', change: 'ttcj:change',
+  nameOk: 'ttcj:name_ok', nameEdit: 'ttcj:name_edit', emailOk: 'ttcj:email_ok', emailEdit: 'ttcj:email_edit', phoneOk: 'ttcj:phone_ok', phoneEdit: 'ttcj:phone_edit' }
+/** Button IDs the automation/flow builder can use (the builder slugifies ids, so ':' is not typeable there). */
+export const BUILDER_START_IDS = ['ttc_book_whatsapp', 'ttcj:start']
+export const isJourneyReply = (id: string | null | undefined) => !!id && (id.startsWith('ttcj:') || BUILDER_START_IDS.includes(id))
 
 export const welcome = (): Out => ({ kind: 'buttons', header: 'ThanksToChart', body: 'Welcome! Book your free training session right here on WhatsApp — it takes under a minute.', footer: 'Free training · no payment needed',
   buttons: [{ id: J.start, title: 'Book free training' }, { id: J.cancel, title: 'Not now' }] })
-const formatPick = (): Out => ({ kind: 'buttons', header: 'Step 1 of 4', body: 'Which training format suits you?', buttons: [{ id: `${J.fmt}online`, title: 'Online Training' }, { id: `${J.fmt}workshop`, title: 'Workshop / Group' }] })
+const formatPick = (): Out => ({ kind: 'buttons', header: 'Step 1 of 5', body: 'Which training format suits you?', buttons: [{ id: `${J.fmt}online`, title: 'Online Training' }, { id: `${J.fmt}workshop`, title: 'Workshop / Group' }] })
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const asPhone = (v: unknown): string | null => { const d = normalizeWpPhone(String(v ?? '').trim().startsWith('+') ? String(v).trim() : `+${String(v ?? '').replace(/\D/g, '')}`); return d ? `+${d}` : null }
 
 export async function handleButtons(key: string, input: { replyId?: string | null; text?: string | null }, contact: { name?: string | null; email?: string | null; phone?: string | null }, deps: JourneyDeps): Promise<Out[]> {
   const sess = await deps.getSession(key); const st = (sess?.state ?? {}) as Record<string, unknown>
-  const id = input.replyId ?? ''
+  const id = BUILDER_START_IDS.includes(input.replyId ?? '') ? J.start : (input.replyId ?? '')
   if (id === J.cancel) { await deps.saveSession(key, { status: 'abandoned', step: 'cancelled' }); return [{ kind: 'text', body: 'No problem — message us anytime to book your free training.' }] }
-  if (sess?.status === 'completed' && sess.result) return [{ kind: 'text', body: `You are already booked. Reference ${String(sess.result.reference)}.` }]
-  if (id === J.start || id === J.change) { await deps.saveSession(key, { status: 'open', step: 'format', state: {} }); return [formatPick()] }
+  if (sess?.status === 'completed' && sess.result && id !== J.start) return [{ kind: 'text', body: `You are already booked. Reference ${String(sess.result.reference)}.` }]
+  if (id === J.start || id === J.change) { await deps.saveSession(key, { status: 'open', step: 'format', state: {}, result: null }); return [formatPick()] }
   if (id.startsWith(J.fmt)) {
     const f = id.slice(J.fmt.length); if (!isFormat(f) || !deps.programFor(f)) return [formatPick()]
     const days = await liveDays(deps, f), keys = Object.keys(days).sort().slice(0, 10)
     if (!keys.length) return [{ kind: 'text', body: 'No dates are open for this training right now. Please check back soon.' }]
     await deps.saveSession(key, { step: 'date', state: { format: f } })
-    return [{ kind: 'list', header: 'Step 2 of 4', body: `${FORMATS[f].title} — pick a date`, button_label: 'Choose date', sections: [{ title: 'Available dates', rows: keys.map((k) => ({ id: J.date + k, title: fmtDay(k), description: `${days[k].length} time slots` })) }] }]
+    return [{ kind: 'list', header: 'Step 2 of 5', body: `${FORMATS[f].title} — pick a date`, button_label: 'Choose date', sections: [{ title: 'Available dates', rows: keys.map((k) => ({ id: J.date + k, title: fmtDay(k), description: `${days[k].length} time slot${days[k].length > 1 ? 's' : ''}` })) }] }]
   }
   const f = isFormat(st.format) ? st.format : null
-  if (!f) return [welcome()]
-  if (id.startsWith(J.date)) {
-    const date = id.slice(J.date.length), slots = (await liveDays(deps, f))[date]
-    if (!slots?.length) return [{ kind: 'text', body: 'That date just filled up. Tap the menu to choose another.' }, formatPick()]
-    await deps.saveSession(key, { step: 'slot', state: { format: f, date } })
-    return [{ kind: 'list', header: 'Step 3 of 4', body: `Times on ${fmtDay(date)}`, button_label: 'Choose time', sections: [{ title: 'Available times', rows: slots.slice(0, 10).map((s) => ({ id: J.slot + s.t, title: fmtTime(s.t), description: s.left <= 5 ? `${s.left} seats left` : 'Available' })) }] }]
-  }
+  if (!f || sess?.status !== 'open') return [welcome()]
   const date = String(st.date ?? '')
-  const askOrReview = async (time: string, email: string | null): Promise<Out[]> => {
-    if (!email) { await deps.saveSession(key, { step: 'await_email', state: { format: f, date, time } }); return [{ kind: 'text', body: 'Last step — please reply with your email address so we can send your confirmation.' }] }
-    await deps.saveSession(key, { step: 'review', state: { format: f, date, time, email } })
-    return [{ kind: 'buttons', header: 'Step 4 of 4 · Review', body: `${FORMATS[f].title}\n${fmtDay(date)} · ${fmtTime(time)}\nEmail: ${email}\nFREE`, buttons: [{ id: J.ok, title: 'Confirm booking' }, { id: J.change, title: 'Change' }, { id: J.cancel, title: 'Cancel' }] }]
+  const state: Record<string, unknown> = { ...st }   // accumulates within this turn so chained prompts never drop earlier answers
+  const save = (step: string, extra: Record<string, unknown>) => { Object.assign(state, extra); return deps.saveSession(key, { step, state: { ...state } }) }
+  const askName = async (): Promise<Out[]> => {
+    if (contact.name?.trim()) { await save('name', {}); return [{ kind: 'buttons', header: 'Step 4 of 5 · Your details', body: `Is this booking for *${contact.name.trim().slice(0, 60)}*?`, buttons: [{ id: J.nameOk, title: "Yes, that's me" }, { id: J.nameEdit, title: 'Use another name' }] }] }
+    await save('await_name', {}); return [{ kind: 'text', body: 'Step 4 of 5 — please reply with your full name.' }]
+  }
+  const askEmail = async (): Promise<Out[]> => {
+    if (contact.email) { await save('email', {}); return [{ kind: 'buttons', body: `Send your confirmation to *${contact.email}*?`, buttons: [{ id: J.emailOk, title: 'Yes, use this' }, { id: J.emailEdit, title: 'Use another email' }] }] }
+    await save('await_email', {}); return [{ kind: 'text', body: 'Please reply with your email address.' }]
+  }
+  const askPhone = async (): Promise<Out[]> => {
+    const p = asPhone(contact.phone)
+    if (p) { await save('phone', {}); return [{ kind: 'buttons', body: `Use this WhatsApp number for your booking?\n${p}`, buttons: [{ id: J.phoneOk, title: 'Yes, use this' }, { id: J.phoneEdit, title: 'Use another number' }] }] }
+    await save('await_phone', {}); return [{ kind: 'text', body: 'Please reply with your mobile number including country code, e.g. +91 98765 43210.' }]
+  }
+  const review = async (): Promise<Out[]> => {
+    const s = state
+    await deps.saveSession(key, { step: 'review', state: { ...state } })
+    return [{ kind: 'buttons', header: 'Step 5 of 5 · Review', body: `${FORMATS[f].title}\n${fmtDay(date)} · ${fmtTime(String(s.time))} IST\n${String(s.name)}\n${String(s.email)}\n${String(s.phone)}\nFREE`, buttons: [{ id: J.ok, title: 'Confirm booking' }, { id: J.change, title: 'Start over' }, { id: J.cancel, title: 'Cancel' }] }]
+  }
+  if (id.startsWith(J.date)) {
+    const d = id.slice(J.date.length), slots = (await liveDays(deps, f))[d]
+    if (!slots?.length) return [{ kind: 'text', body: 'That date just filled up. Please choose another date.' }, formatPick()]
+    await deps.saveSession(key, { step: 'slot', state: { format: f, date: d } })
+    return [{ kind: 'list', header: 'Step 3 of 5', body: `Times on ${fmtDay(d)}`, button_label: 'Choose time', sections: [{ title: 'Available times', rows: slots.slice(0, 10).map((s) => ({ id: J.slot + s.t, title: fmtTime(s.t), description: s.left <= 5 ? `${s.left} seats left` : 'Available' })) }] }]
   }
   if (id.startsWith(J.slot)) {
     const time = id.slice(J.slot.length)
     if (!(await liveDays(deps, f))[date]?.some((s) => s.t === time)) return [{ kind: 'text', body: 'That time was just taken — please pick another.' }]
-    return askOrReview(time, contact.email ?? null)
+    await save('name', { time }); return askName()
   }
-  if (sess?.step === 'await_email' && input.text) {
-    const email = input.text.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) return [{ kind: 'text', body: 'That email does not look right. Please send it again, e.g. name@example.com' }]
-    return askOrReview(String(st.time), email)
+  if (id === J.nameOk && contact.name?.trim()) { await save('email', { name: contact.name.trim().slice(0, 80) }); return askEmail() }
+  if (id === J.nameEdit) { await save('await_name', {}); return [{ kind: 'text', body: 'Please reply with your full name.' }] }
+  if (id === J.emailOk && contact.email) { await save('phone', { email: contact.email }); return askPhone() }
+  if (id === J.emailEdit) { await save('await_email', {}); return [{ kind: 'text', body: 'Please reply with your email address.' }] }
+  if (id === J.phoneOk) { const p = asPhone(contact.phone); if (p) { await save('review', { phone: p }); return review() } }
+  if (id === J.phoneEdit) { await save('await_phone', {}); return [{ kind: 'text', body: 'Please reply with your mobile number including country code.' }] }
+  if (input.text && sess?.step === 'await_name') {
+    const n = input.text.trim()
+    if (n.length < 2 || n.length > 80) return [{ kind: 'text', body: 'Please send your full name (2–80 characters).' }]
+    await save('email', { name: n }); return askEmail()
+  }
+  if (input.text && sess?.step === 'await_email') {
+    const e = input.text.trim()
+    if (!EMAIL.test(e) || e.length > 200) return [{ kind: 'text', body: 'That email does not look right. Please send it again, e.g. name@example.com' }]
+    await save('phone', { email: e }); return askPhone()
+  }
+  if (input.text && sess?.step === 'await_phone') {
+    const p = asPhone(input.text)
+    if (!p) return [{ kind: 'text', body: 'That number does not look right. Please include the country code, e.g. +91 98765 43210.' }]
+    await save('review', { phone: p }); return review()
   }
   if (id === J.ok && sess?.step === 'review') {
-    const time = String(st.time), email = String(st.email), pid = deps.programFor(f)!
+    const time = String(st.time), name = String(st.name), email = String(st.email), phone = String(st.phone), pid = deps.programFor(f)!
+    if (!name || !email || !phone) return askName()
     if (!(await liveDays(deps, f))[date]?.some((s) => s.t === time)) { await deps.saveSession(key, { step: 'slot' }); return [{ kind: 'text', body: 'Sorry, that time was just taken. Please choose another.' }, formatPick()] }
-    const phone = String(contact.phone ?? '')
-    const name = (contact.name ?? '').trim() || 'WhatsApp customer'
     const res = await deps.book({ program: Number(pid) || pid, date, time, name, email, phone, notes: 'Booked via WhatsApp', website: '', payment: 'online' })
-    if (!res.ok || res.id == null) return [{ kind: 'buttons', body: 'We could not complete the booking. Please try again.', buttons: [{ id: J.ok, title: 'Retry' }, { id: J.cancel, title: 'Cancel' }] }]
+    if (!res.ok || res.id == null) return [{ kind: 'buttons', body: res.message && /slot|full|filled/i.test(res.message) ? 'Sorry, that time was just taken.' : 'We could not complete the booking. Please try again.', buttons: [{ id: J.ok, title: 'Retry' }, { id: J.change, title: 'Start over' }, { id: J.cancel, title: 'Cancel' }] }]
     if (res.order || (res.summary?.price ?? 0) > 0) return [{ kind: 'text', body: 'This program is not free. Please book on our website.' }]
     const wpId = String(res.id)
     const result = { reference: `TTC-${wpId}` }

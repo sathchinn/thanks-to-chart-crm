@@ -18,7 +18,7 @@ export async function syncWpBooking(db: SupabaseClient, accountId: string, p: Wp
 
 async function wp(path: string, init?: RequestInit): Promise<Record<string, unknown>> {
   const base = process.env.TTC_WP_REST_BASE!.replace(/\/?$/, '/')
-  const res = await fetch(base + path, { ...init, signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) }, cache: 'no-store' })
+  const res = await fetch(base + path, { ...init, signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', ...(process.env.TTC_WP_BOOK_SECRET ? { 'x-ttc-server-key': process.env.TTC_WP_BOOK_SECRET } : {}), ...(init?.headers ?? {}) }, cache: 'no-store' })
   return (await res.json().catch(() => ({ ok: false, message: 'Unexpected server response.' }))) as Record<string, unknown>
 }
 
@@ -86,8 +86,9 @@ export async function handleTtcInbound(a: { accountId: string; userId: string; c
     const deps = journeyDeps(a.accountId, db)
     const sess = await deps.getSession(key)
     const active = !!sess && sess.status === 'open' && sess.step !== 'start' && new Date(sess.expires_at) > new Date()
-    const wantsStart = /^(book|booking|book free training|free training|book a session)$/i.test((a.text ?? '').trim())
-    if (!(isJourneyReply(a.replyId) || wantsStart || (active && sess!.step === 'await_email'))) return false
+    // The automation builder owns the entry menu; a bare keyword start is opt-in only.
+    const wantsStart = process.env.TTC_JOURNEY_KEYWORD === 'true' && /^(book|booking|book free training|free training|book a session)$/i.test((a.text ?? '').trim())
+    if (!(isJourneyReply(a.replyId) || wantsStart || (active && sess!.step.startsWith('await_')))) return false
     const { data: c } = await db.from('contacts').select('name,email,phone').eq('id', a.contactId).eq('account_id', a.accountId).maybeSingle()
     const outs = wantsStart && !isJourneyReply(a.replyId) ? [welcome()] : await handleButtons(key, { replyId: a.replyId, text: a.text }, c ?? {}, deps)
     await sendOut(target, outs)
